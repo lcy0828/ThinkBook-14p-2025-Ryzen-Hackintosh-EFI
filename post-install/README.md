@@ -1,0 +1,34 @@
+# Post-Install 核显与系统服务说明
+
+安装完 macOS Tahoe `26.7.4` 并用本仓库的 `EFI` 成功进入桌面后，只需在终端执行一行命令即可自动完成 **Radeon 780M Metal 3 硬件加速 + 4.5 GB 显存堆解锁 + 异步硬件零拷贝 + 原生双屏热插拔护栏 + VCN 4.0.2 硬编解 + 登录界面亮度记忆**：
+
+```bash
+sudo bash post-install/install-macos-gpu-stack.sh
+```
+
+脚本会自动从上游 [AgnoyZ/nullarc](https://github.com/AgnoyZ/nullarc/releases) 与本仓库 Releases 下载并校验 SHA-256。如果处于离线环境，可先把 3 个包放到同一目录后执行：
+
+```bash
+sudo bash post-install/install-macos-gpu-stack.sh --dir /path/to/packages
+```
+
+## 常用开关与自定义
+
+- **应急关闭核显加速（回退 UEFI 固件帧缓冲）**：
+  ```bash
+  sudo touch /Users/Shared/gpu/phxboot-off
+  ```
+- **为指定外接显示器锁定刷新率（如 120 Hz）**：
+  默认所有未配置的外接屏/投影仪均自动采用原生 EDID 首选时序。如需为某台高刷屏指定模式，参考 [scripts/modes.map.example](scripts/modes.map.example) 编辑 `/Users/Shared/gpu/hdmi/modes.map`。
+- **自定义登录/开机固定亮度**：
+  默认自动记忆上次桌面亮度（`local.phx.brightness`）。如需每次开机都固定在例如 60% 亮度：
+  ```bash
+  echo "0.6000" | sudo tee /Users/Shared/PhxBrightness/fixed_brightness
+  ```
+- **自行重新编译 `phx-brightnessd`**：
+  源码位于 [src/phx-brightnessd.c](src/phx-brightnessd.c)，编译命令：
+  ```bash
+  clang -O2 -Wall -framework CoreFoundation -framework IOKit -framework CoreGraphics \
+    -F/System/Library/PrivateFrameworks -framework DisplayServices \
+    post-install/src/phx-brightnessd.c -o phx-brightnessd
+  ```

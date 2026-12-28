@@ -1,0 +1,9 @@
+# ThinkBook 14+ 2025 (21VR) — Per-monitor preferred mode table (EDID vendor:product -> WxH[@Hz])
+# Copy to /Users/Shared/gpu/hdmi/modes.map and uncomment/add entries if you want a custom refresh rate for a specific monitor.
+#
+# Format: <vid_hex>:<pid_hex> <WxH[@Hz]>
+#   vid = EDID bytes 8..9 big-endian, pid = EDID bytes 10..11 little-endian
+# Monitors NOT listed here automatically use their EDID preferred timing (safe for conference rooms / projectors / 4K displays).
+#
+# Example:
+# 3354:1325 1920x1080@120  # Example 1080p 120Hz external display

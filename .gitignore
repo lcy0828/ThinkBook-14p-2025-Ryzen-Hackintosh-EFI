@@ -1,0 +1,8 @@
+.DS_Store
+._*
+_raw_esp_efi/
+_release_dist/
+*.bak
+*.bak-*
+*.log
+*.tmp
