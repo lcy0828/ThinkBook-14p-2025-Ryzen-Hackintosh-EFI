@@ -5,7 +5,7 @@
 # composites on the 780M from its first start. Fail-safes: a boot whose previous attempt never finished skips everything,
 # turns itself off and leaves PhxAMDFB off (the marker survives a hang); WindowServer crashing 3 times in 90 s is taken
 # off the GPU; NVRAM phxfb-boot is armed again only after a good M2 boot and only while $G/phxboot-m2 exists.
-# Kill switch: the file $G/phxboot-off.
+# Kill switches: $G/phxboot-off (full GPU bringup), $G/phxedp120-off (built-in 120Hz), $G/phxdrr-off (120/60Hz DRR).
 G=/Users/Shared/gpu; export HOME=/Users/Shared
 LOG=/var/log/phxboot.log; MARK=/var/db/phxboot.pending; OFF=$G/phxboot-off; ZCOFF=$G/phxzc-off; M2FAIL=$G/m2-boot-fail
 ALLOW=/Library/GPUBundles/nvmtl-allow.txt; DR=/Library/Logs/DiagnosticReports
@@ -140,6 +140,48 @@ if [ $M2 = 1 ]; then
     # hold delays. A panel opened before the arming (the hold timed out) stays black, and a restarted WindowServer then
     # asserts in CoreDisplay_CreateDisplayForCGXDisplayDevice and hangs: no way back but a reboot.
     ioreg -rc PhxAMDFB -d2 | grep -q IOFramebufferUserClient && m2_fail "WindowServer opened the panel before the arming"
+
+    # ExitBS-51: Pre-initialize DCN 3.1.4 DMUB firmware & switch built-in eDP0 to native 3072x1920 @ 120 Hz
+    # BEFORE release() so WindowServer opens Head 0 natively at 120 Hz from Frame 1 (zero mode-switch flicker).
+    # On any failure or non-21VR panel, edp0-120hz auto-rolls back to 60 Hz and boot proceeds normally.
+    _early_lock=0
+    for _w in $(seq 1 100); do
+        if mkdir /tmp/hdmid.lock 2>/dev/null; then _early_lock=1; break; fi
+        sleep 0.1
+    done
+    if [ "$_early_lock" = 1 ]; then
+        if [ ! -e "$G/phxdmub-off" ] && [ ! -e "$G/hdmi/off" ] && [ -x "$G/hdmi/dmubboot" ] && [ -f "$G/hdmi/dcn_3_1_4_dmcub.bin" ] && [ -f "$G/hdmi/vbios.bin" ]; then
+            _r36a3=$($G/phxctl/phxctl regs 0x36a3 2>/dev/null | awk '/^0x/{print $2}')
+            _r36a4=$($G/phxctl/phxctl regs 0x36a4 2>/dev/null | awk '/^0x/{print $2}')
+            if [ "$_r36a3" != "0x00000003" ] || [ "$_r36a4" != "0x08006500" ]; then
+                ( cd "$G/hdmi" && \
+                  $G/phxctl/phxctl loadfw dcn_3_1_4_dmcub.bin 256 350368 51 0x900000 >/dev/null 2>&1 && \
+                  ./dmubboot start vbios.bin >/dev/null 2>&1 && \
+                  ./streams.sh >/dev/null 2>&1 ) && \
+                  echo "pre-initialized DCN 3.1.4 DMUB firmware before release" || \
+                  echo "WARN: early DMUB pre-init failed (will retry safely later)"
+            fi
+        fi
+        if [ ! -e "$G/phxedp120-off" ] && [ -x "$G/edp0-120hz" ]; then
+            if $G/edp0-120hz boot; then
+                if sysctl -w debug.phxfb_reprobe=1 >/dev/null 2>&1; then
+                    _mhz=$(sysctl -n debug.phxfb_reprobe 2>/dev/null || echo 0)
+                    echo "eDP0 120Hz armed before WindowServer: PhxAMDFB=${_mhz} mHz"
+                    if [ "${_mhz:-0}" -ge 115000 ] && [ ! -e "$G/phxdrr-off" ]; then
+                        sysctl -w debug.phxfb_drr=1 >/dev/null 2>&1 && echo "eDP0 DRR 120Hz/60Hz mode twins enabled" || true
+                    fi
+                else
+                    echo "WARN: debug.phxfb_reprobe=1 failed; restoring eDP0 60Hz to keep kernel & panel in sync"
+                    $G/edp0-120hz restore >/dev/null 2>&1 || true
+                fi
+            else
+                echo "WARN: edp0-120hz boot skipped or rolled back; continuing cleanly at 60 Hz"
+            fi
+        fi
+        rmdir /tmp/hdmid.lock 2>/dev/null || true
+    fi
+    ioreg -rc PhxAMDFB -d2 | grep -q IOFramebufferUserClient && m2_fail "WindowServer opened the panel before the arming"
+
     # crash reports and watchdog spins (WindowServer_..._userspace_watchdog_timeout.spin) both count
     before=$(ls $DR | grep -c '^WindowServer[-_]')
     release
@@ -158,7 +200,7 @@ if [ $M2 = 1 ]; then
             if mkdir /tmp/hdmid.lock 2>/dev/null; then _zc_lock=1; break; fi
             sleep 0.1
         done
-        # Pre-initialize DCN 3.1.4 DMUB firmware before zero-copy so unplugged boots never soft-reset DMUB on hotplug
+        # Idempotent fallback: ensure DCN 3.1.4 DMUB firmware is up before zero-copy if early init skipped
         if [ "$_zc_lock" = 1 ] && [ ! -e "$G/phxdmub-off" ] && [ ! -e "$G/hdmi/off" ] && [ -x "$G/hdmi/dmubboot" ] && [ -f "$G/hdmi/dcn_3_1_4_dmcub.bin" ] && [ -f "$G/hdmi/vbios.bin" ]; then
             _r36a3=$($G/phxctl/phxctl regs 0x36a3 2>/dev/null | awk '/^0x/{print $2}')
             _r36a4=$($G/phxctl/phxctl regs 0x36a4 2>/dev/null | awk '/^0x/{print $2}')

@@ -1,5 +1,20 @@
 # 更新日志与里程碑（Changelog）
 
+## `v1.5.0-exitbs51` (2026-12-29) — 突破 UEFI GOP 限制！内屏原生 3072×1920 @ 120.00 Hz + 120/60 Hz 原生 DRR + 双屏 120 Hz 晶振锁相
+
+本版本彻底打破联想 UEFI GOP 仅以 `60 Hz` 点亮 eDP 的历史瓶颈，通过从原厂 E-DDC DisplayID 2.0 解析时序、引入 Linux 主线 `DML 3.1.4` 单管道求解器、DMUB `DIG1_TRANSMITTER_CONTROL v1.7` 训练 `4×HBR3 (8.10 Gbps)` eDP 1.4 ILR 链路，并升级 `PhxAMDFB` 启动前热重探与 `CVDisplayLink` 晶振锁定，首次在 ThinkBook 14+ 2025 (`21VR`) 上实现**开机第一帧即原生双屏 120 Hz 满血运行**：
+
+- **开机级 eDP0 120 Hz 硬件切换工具 (`edp0-120hz`，源码公开于 `post-install/src/edp0_120hz.c` / `edp120_dml_regs.h`)**
+  1. **原厂 DisplayID 2.0 精确时序 + Linux `DML 3.1.4` 单管道 38 寄存器求解**：严格匹配 CSOT `MNE507ZA2-4` 原厂 Block #2 Type VII 120 Hz 时序（`3072×1920 @ 119.9999 Hz`, `pclk=783.824 MHz`, `HT=3232, VT=2021`, `10 bpc RGB`），SMU 升频 `DISPCLK = 800 MHz / DPPCLK = 800 MHz`，单管道（`ODM=0, DPP=1`）无需双管道拆分即可同时带动内屏 `3K@120Hz` + 外接 `120Hz` 全程零欠载；
+  2. **DMUB `UNIPHY_A` `4 lanes × HBR3 (8.10 Gbps)` eDP 1.4 `ILR[7]` 链路训练**：完整实现 CR + TPS3 EQ 协商（`VS=2, PE=0`, `DPCD 0x0202..0x0204 = 77 77 01`）与 eDP ASSR 扰码使能（`DP0_DP_DPHY_INTERNAL_CTRL = 0x1`）；
+  3. **多层级安全护栏与零黑屏自动兜底**：切换前强制校验 `3072×1920 (HT=3232, VT=2021)` 几何、DPCD `4×HBR3 + TPS3` 与 EDID `MaxV ≥ 120 Hz`（非 120 Hz 屏幕直接跳过、零改动）；切换后自动清除 UEFI GOP 遗留欠载粘滞位、以硬件 `OTG0_FRAME_COUNT` 帧沿对齐精确测频并验证 550 ms 零欠载 + 链路锁定，任意异常自动无缝回滚 `60 Hz (ILR[5])`。
+- **内核显示驱动 `PhxAccel.kext` (`EB76A99E-70C3-3A8B-92FA-777FDC129465`, `ExitBS-51`)**
+  1. **新增 `debug.phxfb_reprobe` 启动前重探与原生 `120/60 Hz` DRR**：`phxboot.sh` 在释放 `debug.phxfb_hold=0`（`WindowServer` 打开面板）之前完成 DMUB 预启、`edp0-120hz boot` 与 `debug.phxfb_reprobe=1`，同步重建 `120000 mHz` 模式表、`NVRMFlipWaitUs = 10416 µs` 并开启 `debug.phxfb_drr=1`，系统设置 → 显示器原生提供 **`120 赫兹 / 60 赫兹` 无黑屏瞬切**（`OTG0 V_TOTAL 2021 ↔ 4042`）；
+  2. **升级 `vblResyncThunk` 硬件 OTG 锁相 + Head 0 `CVDisplayLink` 晶振硬锁**：补齐内屏 `getTimingInfoForDisplayMode` 的 `minPixelClock = maxPixelClock = pixelClock` 与 `numLinks = 1`（与外屏 Head 1 / `PhxAGDC` 对齐），彻底消除 `CoreVideo` 经验拟合导致的 `maxFPS` 浮动（`119~121`）与 `CVDisplayLink outTime` 时间戳跳变。
+- **双屏 120 Hz 实机重启验收数据**：
+  - **内屏 (`Screen 0`)**：`1536×960 HiDPI` (`3072×1920`, `scale=2.0x`)，`maxFPS=120`，`nominal=120.000 Hz`，`CVDisplayLink` 126 帧耗时 `wall=1043.8 ms / out=1043.6 ms`（`119.75 fps`，0 时间戳跳变）；`DISPCLK=800 MHz`，`HUBP0_UFL=0`，`OPTC0_UFL=0`，硬件 OTG 扫描线 PLL 锁定率 `19497 / 19496`（**`100.00%`**），`zc_faults=0`，`zc_async_demotes=0`；
+  - **外接屏 (`Screen 1`)**：`1920×1080 HiDPI` (`3840×2160`, `scale=2.0x`)，`maxFPS=120`，`nominal=119.999 Hz`，`CVDisplayLink` 实测 `119.97 fps`（`wall=1041.9 ms / out=1041.9 ms`）；全程 `0` 次 `WindowServer` 崩溃。
+
 ## `v1.4.0-exitbs50` (2026-12-29) — DCN 3.1.4 硬件扫描线 PLL 锁相 (`OTG_STATUS_POSITION`) 与内屏 3K 零拖影满帧 60Hz 异步零拷贝
 
 本版本在 `ExitBS-48 / 49` 基础上，从硬件扫描管线时序层面彻底根治了**内屏窗口拖动双帧拖影（`vsync=false` 同周期双提交）与软件自由振荡定时器相位漂移引发的 `31~35 fps` 锁存掉帧陷阱**：
@@ -98,5 +113,4 @@
 ## 已知硬件/平台边界
 
 - **内置阵列数字麦**：挂在 AMD ACP 6.3 (`1022:15e2 rev 0x63`) 上，目前开源 `AMDMicrophone` 暂未支持 `rev 0x63`，语音通话建议使用蓝牙耳机或 USB 麦克风；
-- **内屏物理刷新率**：联想 UEFI GOP 开机以 `60 Hz` 点亮 eDP，macOS 沿用 GOP 时序故内屏固定 `60 Hz`；外接 HDMI / USB-C DP 显示器可独立运行 `120 Hz` 或 `4K@60Hz`；
 - **睡眠**：不支持 S3/S0ix 深度休眠，已配置合盖/闲置仅息屏不睡死。

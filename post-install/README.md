@@ -1,6 +1,6 @@
 # Post-Install 核显与系统服务说明
 
-安装完 macOS Tahoe `26.7.4` 并用本仓库的 `EFI` 成功进入桌面后，只需在终端执行一行命令即可自动完成 **Radeon 780M Metal 3 硬件加速 + 4.5 GB 显存堆解锁 + 异步硬件零拷贝 + 原生双屏热插拔护栏 + VCN 4.0.2 硬编解 + 登录界面亮度记忆**：
+安装完 macOS Tahoe `26.7.4` 并用本仓库的 `EFI` 成功进入桌面后，只需在终端执行一行命令即可自动完成 **内屏原生 3072×1920 @ 120 Hz + 120/60 Hz DRR + Radeon 780M Metal 3 硬件加速 + 4.5 GB 显存堆解锁 + 异步硬件零拷贝 + 原生双屏热插拔护栏 + VCN 4.0.2 硬编解 + 登录界面亮度记忆**：
 
 ```bash
 sudo bash post-install/install-macos-gpu-stack.sh
@@ -30,12 +30,24 @@ sudo bash post-install/install-macos-gpu-stack.sh --dir /path/to/packages
   bash post-install/optimize-macos-memory.sh --status                  # 查看当前状态与实时内存（免 sudo）
   sudo bash post-install/optimize-macos-memory.sh --restore            # 一键完整恢复 macOS 原厂默认服务与原版动态壁纸
   ```
+- **内屏 120 Hz / 60 Hz DRR 独立开关与实时诊断（`ExitBS-51` 默认开启）**：
+  开机由 `phxboot.sh` 在 `WindowServer` 打开面板前自动运行 `/Users/Shared/gpu/edp0-120hz boot`（严格校验 `3072×1920` 几何 + DPCD `4×HBR3/TPS3` + EDID `MaxV≥120`，非 120 Hz 面板自动跳过，任意异常秒级自动回滚 60 Hz）。源码见 [src/edp0_120hz.c](src/edp0_120hz.c) 与 [src/edp120_dml_regs.h](src/edp120_dml_regs.h)。
+  ```bash
+  # 查看内屏/外屏实时频率、链路状态与欠载计数（纯只读）
+  sudo /Users/Shared/gpu/edp0-120hz status
+
+  # 如需退回开机 60 Hz（重启生效；删掉该文件即恢复 120 Hz）
+  sudo touch /Users/Shared/gpu/phxedp120-off
+
+  # 如需关闭系统设置中的 120/60 Hz DRR 切换选项（固定单 120 Hz）
+  sudo touch /Users/Shared/gpu/phxdrr-off
+  ```
 - **应急关闭核显加速（回退 UEFI 固件帧缓冲）**：
   ```bash
   sudo touch /Users/Shared/gpu/phxboot-off
   ```
-- **分屏独立 VSync 开关（`ExitBS-46` 默认开启）**：
-  部署脚本默认创建 `/Users/Shared/gpu/phxvsync-on`，持久化开启 `debug.nvaccel_iop_vsync=1`（内屏 60 Hz / 外接屏 120 Hz 按各屏独立 VBL 同步，消除内屏零拷贝撞锁）。如需关闭：
+- **分屏独立 VSync 开关（`ExitBS-50/51` 默认开启）**：
+  部署脚本默认创建 `/Users/Shared/gpu/phxvsync-on`，持久化开启 `debug.nvaccel_iop_vsync=1`（配合 DCN 3.1.4 硬件 OTG 扫描线 PLL，双屏各自严格单周期无拖影锁相 120 Hz）。如需关闭：
   ```bash
   sudo rm -f /Users/Shared/gpu/phxvsync-on
   ```
