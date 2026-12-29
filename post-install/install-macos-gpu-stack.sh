@@ -1,6 +1,6 @@
 #!/bin/bash
 # ThinkBook 14+ 2025 Ryzen Edition (21VR) — macOS Tahoe 26.7.4 One-Command Post-Install GPU Stack
-# Baseline: ExitBS-49 (ExitBS-46 PhxBringup + ExitBS-48 64MB shared pool & Head 0/1 VSync decoupling
+# Baseline: ExitBS-50 (ExitBS-46 PhxBringup + ExitBS-50 PhxAccel 64MB shared pool & DCN OTG hardware scanline PLL
 #           + ExitBS-49 Dawn/Electron deadlock fix, universal app-profiles & 3K zero-thrash surface-keep
 #           + VCN zero-fragmentation heap relief + selectable macOS memory & 4K static wallpaper optimizer)
 #
@@ -12,7 +12,7 @@
 # Offline directory (optional --dir) may contain:
 #   - nullarc-v0.7.0-macos26-x86_64.tar.gz (or nullarc-v0.7.0.tar.gz)
 #   - nullarc-v0.14.0-macos26-x86_64.tar.gz
-#   - ThinkBook-14p-2025-ExitBS49-Overlay-v1.3.0.tar.gz
+#   - ThinkBook-14p-2025-ExitBS50-Overlay-v1.4.0.tar.gz
 # Any missing package is downloaded automatically from official GitHub Releases and SHA-256 verified.
 
 set -euo pipefail
@@ -50,8 +50,8 @@ done
 URL_V07="https://github.com/AgnoyZ/nullarc/releases/download/v0.7.0/nullarc-v0.7.0-macos26-x86_64.tar.gz"
 URL_V14="https://github.com/AgnoyZ/nullarc/releases/download/v0.14.0/nullarc-v0.14.0-macos26-x86_64.tar.gz"
 SHA_V14="0c3578ad869c838ffc6f49b6e77824550783b955d7a770e2763cf6a1ba42c012"
-URL_OVERLAY="https://github.com/lcy0828/ThinkBook-14p-2025-Ryzen-Hackintosh-EFI/releases/download/v1.3.0-exitbs49/ThinkBook-14p-2025-ExitBS49-Overlay-v1.3.0.tar.gz"
-SHA_OVERLAY="63aa9f939ea8fb9c8c680ca6bb8d7a1c982db1dd4064563e2be7a4cc646e2cd7"
+URL_OVERLAY="https://github.com/lcy0828/ThinkBook-14p-2025-Ryzen-Hackintosh-EFI/releases/download/v1.4.0-exitbs50/ThinkBook-14p-2025-ExitBS50-Overlay-v1.4.0.tar.gz"
+SHA_OVERLAY="da9c471b63a56908bc02768a87fcb21d0663a1a9446cd8eced56ee2070834447"
 
 CACHE_DIR="${LOCAL_DIR:-/tmp/thinkbook-21vr-dl-cache}"
 mkdir -p "$CACHE_DIR"
@@ -90,7 +90,7 @@ fetch_pkg() {
 }
 
 echo "=================================================================="
-echo " ThinkBook 14+ 2025 (21VR) — ExitBS-49 Radeon 780M Full Stack"
+echo " ThinkBook 14+ 2025 (21VR) — ExitBS-50 Radeon 780M Full Stack"
 echo "=================================================================="
 
 echo "== [1/8] 检查 macOS Tahoe、SIP (0x803) 与 PhxBringup.kext..."
@@ -113,12 +113,12 @@ cleanup() { rm -rf "$STAGE"; }
 trap cleanup EXIT
 mkdir -p "$STAGE"
 
-echo "== [2/8] 获取并校验 NullArc v0.7.0 / v0.14.0 与 ExitBS-49 定制覆盖包..."
+echo "== [2/8] 获取并校验 NullArc v0.7.0 / v0.14.0 与 ExitBS-50 定制覆盖包..."
 fetch_pkg "nullarc-v0.7.0-macos26-x86_64.tar.gz" "$URL_V07" "" "nullarc-v0.7.0.tar.gz"
 TGZ07="$FETCHED_PATH"
 fetch_pkg "nullarc-v0.14.0-macos26-x86_64.tar.gz" "$URL_V14" "$SHA_V14"
 TGZ14="$FETCHED_PATH"
-fetch_pkg "ThinkBook-14p-2025-ExitBS49-Overlay-v1.3.0.tar.gz" "$URL_OVERLAY" "$SHA_OVERLAY"
+fetch_pkg "ThinkBook-14p-2025-ExitBS50-Overlay-v1.4.0.tar.gz" "$URL_OVERLAY" "$SHA_OVERLAY"
 TGZ_OV="$FETCHED_PATH"
 
 tar -C "$STAGE" -xzf "$TGZ07"
@@ -187,10 +187,10 @@ fi
 chmod 644 "$G/nvmtl-deny-extra.txt"
 touch "$G/phxboot-m2"
 touch "$G/phxvsync-on"
-rm -f "$G/phxboot-off" "$G/phxzc-off" "$G/m2-boot-fail" /var/db/phxboot.pending
+rm -f "$G/phxboot-off" "$G/phxzc-off" "$G/phxzcasync-off" "$G/m2-boot-fail" /var/db/phxboot.pending
 chown -R root:wheel "$G"
 
-echo "== [4/8] 在 APFS 临时区组装并签发 ExitBS-49 (v0.14.0 + 4GB VRAM + PR#283 VCN + Dawn/Electron 防死锁) 用户态组件..."
+echo "== [4/8] 在 APFS 临时区组装并签发 ExitBS-50 (v0.14.0 + 4GB VRAM + PR#283 VCN + Dawn/Electron 防死锁) 用户态组件..."
 STAGE_PG="$STAGE/PhxGPU"
 STAGE_DRV="$STAGE_PG/NVMTLDriver.bundle"
 STAGE_NVMTL="$STAGE_PG/nvmtl"
@@ -231,9 +231,9 @@ codesign --force --sign - "$STAGE_DRV" >/dev/null 2>&1
 codesign --verify --strict "$STAGE_DRV"
 codesign --verify --strict "$STAGE_NVMTL/libnullarc_air_nir.dylib"
 codesign --verify --deep --strict "$STAGE_VCN"
-echo "  ✓ ExitBS-49 用户态组件签发与验签通过"
+echo "  ✓ ExitBS-50 用户态组件签发与验签通过"
 
-echo "== [5/8] 安装定制 PhxAccel.kext (ExitBS-48) + NMTrustList.kext 并构建校验 AuxKC..."
+echo "== [5/8] 安装定制 PhxAccel.kext (ExitBS-50) + NMTrustList.kext 并构建校验 AuxKC..."
 rm -rf /Library/Extensions/PhxAccel.kext /Library/Extensions/NMTrustList.kext
 cp -RX "$OV/PhxAccel.kext" /Library/Extensions/PhxAccel.kext
 cp -RX "$SRC14/Library/Extensions/NMTrustList.kext" /Library/Extensions/NMTrustList.kext
@@ -537,9 +537,9 @@ fi
 
 echo ""
 echo "=================================================================="
-echo "成功! ThinkBook 14+ 2025 (21VR) ExitBS-49 全套核显加速环境已部署完成!"
+echo "成功! ThinkBook 14+ 2025 (21VR) ExitBS-50 全套核显加速环境已部署完成!"
 echo "  - Radeon 780M Metal 3 + 4565 MiB DEVICE_LOCAL VRAM + 2282 MiB GTT (8192 UMA 槽位 / CLFLUSHOPT / 合成器 VMID 锁定)"
-echo "  - PhxAccel 64MB 共享物理池 (省 ~960MB 联动内存) + 内屏 3K 60Hz 零拷贝与外屏 120Hz 独立 VSync 解耦"
+echo "  - PhxAccel 64MB 共享物理池 (省 ~960MB 联动内存) + DCN 3.1.4 硬件扫描线 PLL 锁相 (内屏 3K 60Hz 零拖影满帧零拷贝 + 外屏 120Hz)"
 echo "  - NVMTLDriver 回调队列防重入 + 全应用通用异步 (app * relaxed) + WS 512MB / App 256MB 3K 零抖动按需缓存"
 echo "  - VCN 4.0.2 硬编解零碎片自动回收 + 全系浏览器 & Electron/Dawn 应用 (Antigravity/VS Code/Chrome) 满血稳定硬加速"
 echo "请重启 macOS 享受完整满血体验！"

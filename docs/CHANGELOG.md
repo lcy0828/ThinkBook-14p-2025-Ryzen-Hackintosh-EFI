@@ -1,5 +1,20 @@
 # 更新日志与里程碑（Changelog）
 
+## `v1.4.0-exitbs50` (2026-12-29) — DCN 3.1.4 硬件扫描线 PLL 锁相 (`OTG_STATUS_POSITION`) 与内屏 3K 零拖影满帧 60Hz 异步零拷贝
+
+本版本在 `ExitBS-48 / 49` 基础上，从硬件扫描管线时序层面彻底根治了**内屏窗口拖动双帧拖影（`vsync=false` 同周期双提交）与软件自由振荡定时器相位漂移引发的 `31~35 fps` 锁存掉帧陷阱**：
+
+- **内核显示加速驱动 `PhxAccel.kext` (`C6D6027F-5EAB-3A97-B54A-BCD91A8EF398`, `ExitBS-50`)**
+  1. **DCN 3.1.4 硬件 OTG 垂直/水平扫描线锁相环 (`phx_otg_vbl_pll.h`)**：
+     - 直接读取 DCN 3.1.4 实时硬件扫描寄存器 `OTG_CONTROL` (`0x5001`)、`OTG_H_TOTAL` (`0x4fea`)、`OTG_V_TOTAL` (`0x4fef`)、`OTG_V_BLANK_START_END` (`0x4ff6`) 与 `OTG_STATUS_POSITION` (`0x500a`，含 `+0x80` 多头步进)，将每一次内核 VBL 中断精确锁定在硬件消隐结束后的 `blankEnd + 12` 扫描线（`3072×1920@60Hz` 下距硬件 `VUPDATE` 地址锁存仅 `~99 µs`），彻底消除晶振频差导致的软件 VBL 漂移；
+  2. **异步零拷贝单周期严格单帧退休 + `HUBP0 kFlipPending` 微秒级边界竞态护栏**：
+     - 在 `nvAccelPhxAsyncCompletion` 恢复 `gIopVsync` VBL 序号同步（严格每硬件刷新周期只退休 1 帧，彻底杜绝单周期 `3~4 ms` 双帧抢跑引发的画面拖影）；
+     - 新增 `phxFbZeroCopyFlipPending` 读取 `HUBP0` `0x3adb` (`kFlipPending` bit 8) 边界保护，精准拦截极少数落在 `VUPDATE` 与 `blankEnd + 12` 之间 `~99 µs` 窄窗内的异步提交；
+  3. **实机重启验收数据**：
+     - 硬件扫描线 PLL 锁定率：`51,412 / 51,412`（**`100.00%`**）；
+     - 内屏零拷贝锁存阻塞 (`debug.phxfb_zc_pending_waits`)：从 **`82%` 直降至 `0` 次**（`29,597` 次异步翻页全程 `0` 等待）；
+     - `WindowServer` 主线程最大等待 (`debug.phxfb_zc_async_wait_us_max`)：**`0 µs`**，丢帧 (`async_drop`) = **`0`**，内屏稳锁 `60.0 fps` 满帧无拖影，外接屏同时稳锁 `120.0 fps`。
+
 ## `v1.3.0-exitbs49` (2026-12-29) — PhxAccel 共享物理池与双屏 VSync 解耦、Electron/Dawn 防死锁、全应用通用异步与同款 4K 静态壁纸瘦身
 
 本版本从内核显示驱动、Metal 用户态同步机制到后台壁纸解码链路进行了全栈根治性升级（无需单独适配某个第三方软件，对当前与未来所有 Metal / Electron / WebGPU 应用通用生效）：

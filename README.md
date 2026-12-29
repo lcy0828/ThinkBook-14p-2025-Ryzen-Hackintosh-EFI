@@ -2,9 +2,9 @@
 
 [English README](README_EN.md) | [BIOS 与安装指南](docs/BIOS_AND_INSTALL.md) | [更新日志](docs/CHANGELOG.md) | [第三方组件致谢](THIRD_PARTY_NOTICES.md)
 
-适用于 **联想 ThinkBook 14 G8+ AHP (2025 锐龙版 · 机型代码 `21VR`)** 的 **macOS Tahoe `26.7.4 (25G429)`** 完整满血黑苹果引导与核显加速方案（OpenCore `1.0.8` · **ExitBS-49 基线**）。
+适用于 **联想 ThinkBook 14 G8+ AHP (2025 锐龙版 · 机型代码 `21VR`)** 的 **macOS Tahoe `26.7.4 (25G429)`** 完整满血黑苹果引导与核显加速方案（OpenCore `1.0.8` · **ExitBS-50 基线**）。
 
-经过长时间实机日常主力验证（持续稳定运行 0 崩溃、0 GPU 挂死、0 UMA 显存降级、0 Swap 极致省内存），已完整实现 **Radeon 780M Metal 3 满血硬件加速、4.5 GB 显存堆完整解锁、低延迟内核 UMA/GPUVM/合成器 VMID 锁定、PhxAccel 64MB 共享物理池（立省 ~960MB 联动内存）、全系浏览器与 Electron/Dawn 应用防死锁通用异步加速、VCN 编解码零碎片自动回收、可选档位后台内存精简与同款 4K 静态壁纸提取、内屏 3K HiDPI 异步硬件零拷贝、外接屏 120Hz 原生双屏独立 VSync 解耦与热插拔防卡死、VCN 4.0.2 硬编解、Wi-Fi + AirDrop 秒搜、蓝牙 + AirPods 音频、内置扬声器、原生 AMD-V 虚拟化 / Docker**。
+经过长时间实机日常主力验证（持续稳定运行 0 崩溃、0 GPU 挂死、0 UMA 显存降级、0 Swap 极致省内存），已完整实现 **Radeon 780M Metal 3 满血硬件加速、4.5 GB 显存堆完整解锁、低延迟内核 UMA/GPUVM/合成器 VMID 锁定、PhxAccel 64MB 共享物理池（立省 ~960MB 联动内存）、DCN 3.1.4 硬件扫描线 PLL 锁相（内屏 3K HiDPI 零拖影满帧 60Hz 异步零拷贝 + 外接屏 120Hz 原生双屏热插拔防卡死）、全系浏览器与 Electron/Dawn 应用防死锁通用异步加速、VCN 编解码零碎片自动回收、可选档位后台内存精简与同款 4K 静态壁纸提取、VCN 4.0.2 硬编解、Wi-Fi + AirDrop 秒搜、蓝牙 + AirPods 音频、内置扬声器、原生 AMD-V 虚拟化 / Docker**。
 
 > **安全提示**：本仓库 `EFI/OC/config.plist` 已彻底脱敏（清空所有三码与 MAC 地址）。安装前请务必使用 [GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) 生成属于你自己的 `MacBookPro16,1` 序列号、MLB、SystemUUID 与 ROM！
 
@@ -16,10 +16,10 @@
 | --- | --- | --- |
 | **机型 / BIOS** | Lenovo ThinkBook 14+ 2025 (`21VR`) / `TDCN24WW` | 32G 机型建议 **UMA = 4 GB**（16G 机型建议 `2 GB`） |
 | **处理器** | AMD Ryzen 7 H 255 (`Zen 4`, 8C/16T, AVX-512) | 满血 54 W 功耗墙 + 全核 4.64 GHz |
-| **核显** | AMD Radeon 780M (`1002:1900`, `gfx1103`, 12 CU) | **NullArc `v0.14.0` ExitBS-49** · Metal 3 + **4565 MiB 显存堆解锁** + 64MB 共享池省 ~960MB 联动 + Dawn/Electron 防死锁 |
+| **核显** | AMD Radeon 780M (`1002:1900`, `gfx1103`, 12 CU) | **NullArc `v0.14.0` ExitBS-50** · Metal 3 + **4565 MiB 显存堆解锁** + 64MB 共享池省 ~960MB 联动 + DCN 硬件扫描线 PLL + Dawn/Electron 防死锁 |
 | **内存** | 32 GB Samsung LPDDR5X-7500 | 满速 `7500 MT/s` (`memclk=937 MHz`) |
 | **固态硬盘** | UMIS 1 TB NVMe (PCIe 4.0 x4) | `NVMeFix` + TRIM · 实测无缓存读 `6.89 GB/s` / 写 `4.49 GB/s` |
-| **内屏** | 14.5" `3072×1920` eDP | 2x HiDPI (`1536×960`) · 异步零拷贝 + 125 Hz 丝滑背光 + 登录界面亮度记忆（固定 60 Hz） |
+| **内屏** | 14.5" `3072×1920` eDP | 2x HiDPI (`1536×960`) · DCN 硬件 PLL 零拖影异步零拷贝 + 125 Hz 丝滑背光 + 登录界面亮度记忆（固定 60 Hz） |
 | **外接显示** | HDMI / USB-C DP | **原生双屏 (`phxfb2=1`)** + Head 1 硬件光标 + 120 Hz + 热插拔护栏 + 按 EDID 自适应 |
 | **有线网卡** | Realtek RTL8111/8168 (`10EC:8168`) | `RealtekRTL8111` + `_fq_codel_dq` 跨核 TSC 防死机补丁 |
 | **无线网卡** | Realtek RTL8852BE-VD (`10EC:B852`) | `AirPort_RTW89 v0.8.5` + `OwlyAirLinkBridge` + `BroadTek`（**支持 Wi-Fi + AirDrop 双向秒搜**） |
@@ -37,7 +37,7 @@
 | --- | :---: | --- |
 | **Radeon 780M Metal 3 硬件加速** | ✅ | 4565 MiB `DEVICE_LOCAL` + 2282 MiB GTT，8192 UMA 槽位 / CLFLUSHOPT / 合成器 VMID 锁定，MES11 单队列自愈 + GCVM L2 零页保护 |
 | **全系浏览器 & Electron/Dawn 硬加速** | ✅ | Chrome / Edge / Arc / Safari 及 Electron 44+ (`Antigravity` / VS Code / Motty 等) 默认 100% 满血无死锁异步加速，零手动参数 |
-| **内屏 3K HiDPI 零拷贝 & 丝滑背光** | ✅ | 0 横线撕裂，125 Hz 硬件 PWM 渐变 + LoginWindow/桌面自动亮度记忆 |
+| **内屏 3K HiDPI 零拷贝 & 丝滑背光** | ✅ | DCN 3.1.4 `OTG_STATUS_POSITION` 硬件扫描线 PLL 锁相（0 横线撕裂、0 拖影、0 锁存掉帧），125 Hz 硬件 PWM 渐变 + LoginWindow/桌面自动亮度记忆 |
 | **外接显示器 120 Hz / 会议室热插拔** | ✅ | 热插拔零拷贝护栏防卡死，按 EDID 自动匹配原生最佳分辨率/刷新率 |
 | **VCN 4.0.2 硬件视频编解码** | ✅ | H.264 / HEVC / Main10 / Skydive LLRC 低延迟硬编（含 `PR #283` 静态插件与非对齐分辨率修复） |
 | **Wi-Fi + AirDrop 隔空投送** | ✅ | CN 环境 5 GHz Ch 149 防漂移双向秒搜，AWDL 单播 144.4 Mbps |
@@ -83,7 +83,7 @@ cd ThinkBook-14p-2025-Ryzen-Hackintosh-EFI
 sudo bash post-install/install-macos-gpu-stack.sh
 ```
 
-脚本会自动下载并校验官方 `NullArc v0.7.0 / v0.14.0` 与本仓库 Release 的 `ExitBS-49` 定制覆盖包，完成 AuxKC 重建、`NMTrustList` 全量 CDHash 签名白名单合并、`PhxAccel` 64MB 共享物理池、Electron/Dawn 防死锁与全应用通用异步 (`app * relaxed`)、3K 表面零抖动按需缓存、VCN 编解码零碎片自动回收、内屏零拷贝与外屏 120Hz 独立 VSync 解耦、双屏守护与亮度记忆部署，并在末尾提供**可选的后台内存精简与同款 4K 静态壁纸转换档位**（可自由选择是否保留 Siri/HomeKit 与动态航拍壁纸，也可后续随时运行 `sudo bash post-install/optimize-macos-memory.sh` 切换或 `--restore` 一键还原）。**完成后重启一次 macOS 即可享受完整满血环境！**
+脚本会自动下载并校验官方 `NullArc v0.7.0 / v0.14.0` 与本仓库 Release 的 `ExitBS-50` 定制覆盖包，完成 AuxKC 重建、`NMTrustList` 全量 CDHash 签名白名单合并、`PhxAccel` 64MB 共享物理池与 DCN 硬件扫描线 PLL 锁相（内屏 3K 零拖影满帧 60Hz 零拷贝 + 外屏 120Hz）、Electron/Dawn 防死锁与全应用通用异步 (`app * relaxed`)、3K 表面零抖动按需缓存、VCN 编解码零碎片自动回收、双屏守护与亮度记忆部署，并在末尾提供**可选的后台内存精简与同款 4K 静态壁纸转换档位**（可自由选择是否保留 Siri/HomeKit 与动态航拍壁纸，也可后续随时运行 `sudo bash post-install/optimize-macos-memory.sh` 切换或 `--restore` 一键还原）。**完成后重启一次 macOS 即可享受完整满血环境！**
 
 *(更多离线部署参数、应急开关 `phxboot-off`、外接屏自定义刷新率 `modes.map` 说明，见 [post-install/README.md](post-install/README.md)。)*
 
