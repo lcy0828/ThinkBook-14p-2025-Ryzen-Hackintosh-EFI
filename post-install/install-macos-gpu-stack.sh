@@ -1,7 +1,7 @@
 #!/bin/bash
 # ThinkBook 14+ 2025 Ryzen Edition (21VR) — macOS Tahoe 26.7.4 One-Command Post-Install GPU Stack
-# Baseline: ExitBS-45 (NullArc v0.14.0 + main PR#277/#278/#283 VCN + ITEM268 4 GB UMA VRAM Unlock
-#           + ExitBS-44 Google Maps 3D / WebGL2 Double Fix + Dual Display Hotplug Guard + Brightness Sync)
+# Baseline: ExitBS-46 (ExitBS-45 user-space overlay + PhxBringup low-latency UMA/GPUVM/VMID-pin
+#           + persistent per-head VSync + Dual Display Hotplug Guard + Brightness Sync)
 #
 # Usage:
 #   sudo bash post-install/install-macos-gpu-stack.sh
@@ -83,7 +83,7 @@ fetch_pkg() {
 }
 
 echo "=================================================================="
-echo " ThinkBook 14+ 2025 (21VR) — ExitBS-45 Radeon 780M Full Stack"
+echo " ThinkBook 14+ 2025 (21VR) — ExitBS-46 Radeon 780M Full Stack"
 echo "=================================================================="
 
 echo "== [1/8] 检查 macOS Tahoe、SIP (0x803) 与 PhxBringup.kext..."
@@ -170,6 +170,7 @@ else
 fi
 chmod 644 "$G/nvmtl-deny-extra.txt"
 touch "$G/phxboot-m2"
+touch "$G/phxvsync-on"
 rm -f "$G/phxboot-off" "$G/phxzc-off" "$G/m2-boot-fail" /var/db/phxboot.pending
 chown -R root:wheel "$G"
 
@@ -447,9 +448,9 @@ fi
 
 echo ""
 echo "=================================================================="
-echo "成功! ThinkBook 14+ 2025 (21VR) ExitBS-45 全套核显加速环境已部署完成!"
-echo "  - Radeon 780M Metal 3 + 4565 MiB DEVICE_LOCAL VRAM + 2282 MiB GTT"
-echo "  - 3072x1920 2x HiDPI 异步硬件零拷贝 + 125Hz 丝滑背光 + 登录界面亮度记忆"
+echo "成功! ThinkBook 14+ 2025 (21VR) ExitBS-46 全套核显加速环境已部署完成!"
+echo "  - Radeon 780M Metal 3 + 4565 MiB DEVICE_LOCAL VRAM + 2282 MiB GTT (8192 UMA 槽位 / CLFLUSHOPT / 合成器 VMID 锁定)"
+echo "  - 3072x1920 2x HiDPI 异步硬件零拷贝 + 125Hz 丝滑背光 + 登录界面亮度记忆 + 分屏独立 VSync"
 echo "  - 全系浏览器 (Chrome/Edge/Safari/Arc) 100% 满血 780M 硬件加速 (含 Google Maps 3D)"
 echo "  - 原生双屏热插拔防卡死护栏 + VCN 4.0.2 硬件编解码 (H.264/HEVC/LLRC)"
 echo "请重启 macOS 享受完整满血体验！"

@@ -1,5 +1,22 @@
 # 更新日志与里程碑（Changelog）
 
+## `v1.1.0-exitbs46` (2026-12-29) — 内核级低延迟核显帧率优化
+
+本版本聚焦消除长时间高负载使用下的间歇性掉帧与 `WindowServer` 抢锁卡顿，**100% 兼容 `v1.0.0-exitbs45` 的用户态覆盖包与 `config.plist`**（老用户仅需替换 `EFI/OC/Kexts/PhxBringup.kext` 并执行 `sudo touch /Users/Shared/gpu/phxvsync-on` 后重启即可原地升级）：
+
+- **内核驱动 `PhxBringup.kext` (`1C7BBE30-0E20-33C2-A5CA-7F6C3364C31B`, build 36) 4 项底层优化**：
+  1. **UMA 显存分配器扩容与算法重构 (`PhxUmaPool`)**：上限槽位从 `2,048` 扩容至 **`8,192`**，将全局 `umaLock_` 下的 `O(N²)` 无序扫描改为 `O(1)` 空闲栈 + 有序区间 `O(N)` 首适配 + `O(log N)` 二分释放 + `O(1)` 增量 `stats()`，彻底消除活跃槽位突破 2,048 后大量回退慢速系统内存（GTT）的问题；
+  2. **64 字节展开清零 + Zen 4 `CLFLUSHOPT` 流水线刷缓存**：消除 `-fno-builtin -Os` 编译下 `UmaPool::zeroRange()` 的逐字节循环与串行 `clflush` 停顿，改为 8×`uint64_t` 宽清零并通过 CPUID Leaf 7 动态启用 `clflushopt`；
+  3. **2 MiB 叶子页表批量 GPUVM 映射/解除 + `mapUma()` 单锁解析**：消除每 4 KiB 页重复 4 级页表遍历、单次纹理上千次 `umaLock_` 争抢以及同缓存行 8× 冗余 `clflush + mfence`，大幅缩短全局 `gpuLock_` 持有时长；
+  4. **合成器专属硬件 VMID 锁定 (`VmidLender::pinCtx`)**：为 `WindowServer` (`PHX_CTX_ROLE_COMPOSITOR`) 永久锁定 1 个硬件 VMID，杜绝 60+ 后台 Metal 客户端通过 LRU 抢占踢出合成器页表导致 TLB 抖动。
+- **分屏独立 VSync 默认持久化**：`post-install/install-macos-gpu-stack.sh` 默认创建 `/Users/Shared/gpu/phxvsync-on`，重启自动保持 `debug.nvaccel_iop_vsync=1`（配合双屏独立 VBL，内屏 60 Hz 消除零拷贝撞锁、外屏依然满血 120 Hz）。
+- **连续 14h49m 实机验收对比（ExitBS-45 → ExitBS-46）**：
+  - UMA 显存降级 (`debug.phx_uma_vram_fallbacks`)：`23,583` 次 → **`0` 次**（111,148 次分配、2,146 活跃槽位）；
+  - GPU 等待超时 (`debug.phx_wait_timeouts`)：`24,776` 次 → **`347` 次（-98.6%）**；
+  - `256×256` Private 纹理分配：`0.63 ms` → **`0.28 ms`（2.25× 提速）**；`1024×1024` (4 MiB)：`2.30 ms` → **`1.53 ms`（峰值 -36%）**；
+  - `1920×1080` RenderPass Clear (N=60)：峰值 `19.12 ms` → **`avg 0.54 ms / max 5.10 ms`，`> 8.3 ms` 尖刺 = `0` 次**；
+  - VSync 节拍：`86,966` 次等待中 **`0` 次迟到**，全部硬件故障计数为 `0`。
+
 ## `v1.0.0-exitbs45` (2026-12-28) — 首个社区正式发行版
 
 ### 核心特性与深度修复一览

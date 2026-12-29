@@ -18,6 +18,11 @@ sudo bash post-install/install-macos-gpu-stack.sh --dir /path/to/packages
   ```bash
   sudo touch /Users/Shared/gpu/phxboot-off
   ```
+- **分屏独立 VSync 开关（`ExitBS-46` 默认开启）**：
+  部署脚本默认创建 `/Users/Shared/gpu/phxvsync-on`，持久化开启 `debug.nvaccel_iop_vsync=1`（内屏 60 Hz / 外接屏 120 Hz 按各屏独立 VBL 同步，消除内屏零拷贝撞锁）。如需关闭：
+  ```bash
+  sudo rm -f /Users/Shared/gpu/phxvsync-on
+  ```
 - **为指定外接显示器锁定刷新率（如 120 Hz）**：
   默认所有未配置的外接屏/投影仪均自动采用原生 EDID 首选时序。如需为某台高刷屏指定模式，参考 [scripts/modes.map.example](scripts/modes.map.example) 编辑 `/Users/Shared/gpu/hdmi/modes.map`。
 - **自定义登录/开机固定亮度**：
