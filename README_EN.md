@@ -2,9 +2,9 @@
 
 [中文说明](README.md) | [BIOS & Install Guide (ZH)](docs/BIOS_AND_INSTALL.md) | [Changelog (ZH)](docs/CHANGELOG.md) | [Third-Party Notices](THIRD_PARTY_NOTICES.md)
 
-Complete OpenCore `1.0.8` EFI and post-install graphics stack (**ExitBS-46 Baseline**) for the **Lenovo ThinkBook 14 G8+ AHP (2025 Ryzen Edition, Model `21VR`)** running **macOS Tahoe `26.7.4 (25G429)`**.
+Complete OpenCore `1.0.8` EFI and post-install graphics stack (**ExitBS-47 Baseline**) for the **Lenovo ThinkBook 14 G8+ AHP (2025 Ryzen Edition, Model `21VR`)** running **macOS Tahoe `26.7.4 (25G429)`**.
 
-Battle-tested as a daily driver (zero GPU hangs, zero crashes, zero UMA VRAM fallbacks), featuring **AMD Radeon 780M Metal 3 full hardware acceleration, 4.5 GB UMA VRAM heap unlock, low-latency kernel UMA/GPUVM/compositor-VMID pinning, 3K HiDPI async zero-copy display, native dual-display with 120 Hz + per-head VSync + hotplug guard, VCN 4.0.2 hardware video encode/decode, Wi-Fi + AirDrop, Bluetooth + AirPods audio, built-in speakers, and native AMD-V virtualization (Docker / Linux VMs)**.
+Battle-tested as a daily driver (zero GPU hangs, zero crashes, zero UMA VRAM fallbacks, zero swap), featuring **AMD Radeon 780M Metal 3 full hardware acceleration, 4.5 GB UMA VRAM heap unlock, low-latency kernel UMA/GPUVM/compositor-VMID pinning, VCN zero-fragmentation heap relief, user-selectable macOS background memory optimizer, 3K HiDPI async zero-copy display, native dual-display with 120 Hz + per-head VSync + hotplug guard, VCN 4.0.2 hardware video encode/decode, Wi-Fi + AirDrop, Bluetooth + AirPods audio, built-in speakers, and native AMD-V virtualization (Docker / Linux VMs)**.
 
 > **Important Security Notice**: All SMBIOS identifiers (`SystemSerialNumber`, `MLB`, `SystemUUID`, `ROM`) in `EFI/OC/config.plist` have been replaced with placeholders. You **must** generate your own `MacBookPro16,1` SMBIOS using [GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) before booting or signing in to iCloud/Apple services.
 
@@ -14,9 +14,9 @@ Battle-tested as a daily driver (zero GPU hangs, zero crashes, zero UMA VRAM fal
 
 | Component | Hardware | Status |
 | --- | --- | --- |
-| **Model / BIOS** | Lenovo ThinkBook 14+ 2025 (`21VR`) / `TDCN24WW` | Set **UMA Frame Buffer = `4 GB`** in BIOS |
+| **Model / BIOS** | Lenovo ThinkBook 14+ 2025 (`21VR`) / `TDCN24WW` | **UMA = `4 GB`** recommended for 32 GB RAM (`2 GB` for 16 GB RAM) |
 | **CPU** | AMD Ryzen 7 H 255 (Zen 4, 8C/16T, AVX-512) | Full 54 W sustained TDP, 4.64 GHz all-core boost |
-| **iGPU** | AMD Radeon 780M (`1002:1900`, `gfx1103`, 12 CU) | **NullArc `v0.14.0` + ExitBS-46** · Metal 3 + **4565 MiB VRAM heap unlocked** + low-latency UMA/GPUVM/VMID pin |
+| **iGPU** | AMD Radeon 780M (`1002:1900`, `gfx1103`, 12 CU) | **NullArc `v0.14.0` + ExitBS-47** · Metal 3 + **4565 MiB VRAM heap** + low-latency UMA/VMID pin + wired/VCN memory slimming |
 | **RAM** | 32 GB Samsung LPDDR5X-7500 | Full `7500 MT/s` (`memclk=937 MHz`) |
 | **NVMe SSD** | UMIS 1 TB PCIe 4.0 x4 | `NVMeFix` + TRIM · `6.89 GB/s` uncached read, `4.49 GB/s` write |
 | **Internal Panel** | 14.5" `3072×1920` eDP | 2x HiDPI (`1536×960`), async zero-copy, 125 Hz smooth PWM backlight, LoginWindow brightness persistence (fixed 60 Hz) |
@@ -51,6 +51,7 @@ Productivity subsystems run within **0%–5%** of native Windows 11 on the exact
    cd ThinkBook-14p-2025-Ryzen-Hackintosh-EFI
    sudo bash post-install/install-macos-gpu-stack.sh
    ```
+   *(Optional: Run `sudo bash post-install/optimize-macos-memory.sh` anytime to choose between Safe background debloat, Extreme debloat without Siri/HomeKit, or `--restore` stock macOS services.)*
 4. **Reboot once** to activate full Radeon 780M Metal 3 acceleration, 4.5 GB VRAM heap, dual-display hotplug guard, VCN 4.0.2, and brightness persistence.
 
 ---

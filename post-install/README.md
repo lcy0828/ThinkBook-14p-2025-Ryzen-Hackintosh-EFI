@@ -14,6 +14,18 @@ sudo bash post-install/install-macos-gpu-stack.sh --dir /path/to/packages
 
 ## 常用开关与自定义
 
+- **黑苹果后台内存精简与恢复工具（可自由选择是否保留 Siri / HomeKit）**：
+  提供交互式菜单与命令行两种方式，100% 保留通知中心、iCloud、隔空投送、蓝牙音频与本机聚焦搜索，随时可一键还原：
+  ```bash
+  # 交互式菜单（自由选择 [1] 标准安全模式 / [2] 极致模式(关 Siri & HomeKit) / [3] 恢复原厂默认）
+  sudo bash post-install/optimize-macos-memory.sh
+
+  # 非交互命令行模式
+  sudo bash post-install/optimize-macos-memory.sh --safe               # 标准安全精简（保留 Siri & HomeKit）
+  sudo bash post-install/optimize-macos-memory.sh --with-siri-homekit  # 极致精简（额外关闭 Siri & HomeKit）
+  bash post-install/optimize-macos-memory.sh --status                  # 查看当前状态与实时内存（免 sudo）
+  sudo bash post-install/optimize-macos-memory.sh --restore            # 一键完整恢复 macOS 原厂默认服务
+  ```
 - **应急关闭核显加速（回退 UEFI 固件帧缓冲）**：
   ```bash
   sudo touch /Users/Shared/gpu/phxboot-off

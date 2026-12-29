@@ -1,5 +1,20 @@
 # 更新日志与里程碑（Changelog）
 
+## `v1.2.0-exitbs47` (2026-12-29) — 780M 驱动栈瘦身、VCN 零碎片回收与可选档位后台内存精简
+
+本版本在不牺牲任何浏览器（Chrome / Safari / Edge / Arc）或用户 App 满血 780M 硬件加速的前提下，大幅压低联动内存（Wired Memory）与后台常驻占用：
+
+- **方案 A：780M 用户态与 VCN 编解码内存深度瘦身（`ThinkBook-14p-2025-ExitBS47-Overlay-v1.2.0.tar.gz`）**
+  1. **根治 VCN 硬件编解码 `99%` 堆碎片囤积 (`libphxvcnvt.dylib` `825DBD09`)**：`phxvcnvt_encoder.mm` 每帧复用 `Annex-B` 与 `AVCC/HVCC` 转换缓冲（消除每秒百余次 `MALLOC_MEDIUM` 分配抖动），并在编解码会话关闭、释放 `>= 1 MiB` 暂存阴影缓冲及每 512 帧时自动触发 `malloc_zone_pressure_relief(NULL, 0)` 归还空闲物理页；实机 `VTEncoderXPCService` 占用从 **`628.5 MiB` 直降至 `31.0 MiB`**。
+  2. **调优 `nvrm610.conf` 表面联动缓存甜点**：`WindowServer` 表面驻留配额从 `640 MB / 160 项 / 15s` 收紧至 **`288 MB / 80 项 / 3s`**（普通进程收紧至 `64 MB / 16 项 / 250ms`），双屏可见窗口 100% 覆盖零掉帧，已关闭/切走窗口 3 秒自动解除 Wired 页锁定，开机 `debug.phx_mem_bytes` 从 **`2.27 GB` 降至 `0.73 GB`**，`WindowServer` 从 `1.41 GB` 降至 `1.05 GB`。
+  3. **精准隔离零渲染纯系统后台守护**：仅将 `systemmigrationd`、`SafeEjectGPUService`、`MTLAssetUpgraderD` 等零 3D 需求的系统辅助守护加入 `nvmtl-deny-extra.txt` 避免初始化 Vulkan+NIR 着色器编译器堆（`loginwindow` 从 `301 MB` 降至 `25 MB`）；所有浏览器、聊天办公软件与 `iconservicesagent` 100% 保持硬加速。
+- **方案 B：新增可交互 / 可一键还原的黑苹果后台精简脚本 (`post-install/optimize-macos-memory.sh`)**
+  - 支持交互菜单与命令行参数，用户可自由选择是否关闭 Siri 与 HomeKit：
+    - `--safe`（标准安全模式）：停用后台照片/视频 AI 扫描 (`mediaanalysisd`/`photoanalysisd`)、黑苹果无效的 Apple Intelligence / Biome / Trial 实验框架、遥测分析与常驻崩溃上报，并关闭非 macOS 分区（Windows NTFS / ExFAT）重复 Spotlight 索引，**保留 Siri、HomeKit、通知中心、iCloud、隔空投送与蓝牙音频**；
+    - `--with-siri-homekit`（极致省内存模式）：额外停用 Siri 语音助手全家桶与 HomeKit (`homed`)；
+    - `--restore` / `--status`：免 sudo 查看实时状态，或随时一键完整恢复 macOS 原厂默认服务。
+  - **实机开机验收**：总联动内存（含 BIOS 4G 专用显存）从 `9.64 GiB` 降至 **`7.43 GiB`**（扣除 4G 显存后真实内核联动仅 **`3.43 GiB`**），10 个无效苹果后台大户全部降至 `0 MiB`。
+
 ## `v1.1.0-exitbs46` (2026-12-29) — 内核级低延迟核显帧率优化
 
 本版本聚焦消除长时间高负载使用下的间歇性掉帧与 `WindowServer` 抢锁卡顿，**100% 兼容 `v1.0.0-exitbs45` 的用户态覆盖包与 `config.plist`**（老用户仅需替换 `EFI/OC/Kexts/PhxBringup.kext` 并执行 `sudo touch /Users/Shared/gpu/phxvsync-on` 后重启即可原地升级）：

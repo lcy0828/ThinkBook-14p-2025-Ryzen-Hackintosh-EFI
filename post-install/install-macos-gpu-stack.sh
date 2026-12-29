@@ -1,16 +1,17 @@
 #!/bin/bash
 # ThinkBook 14+ 2025 Ryzen Edition (21VR) — macOS Tahoe 26.7.4 One-Command Post-Install GPU Stack
-# Baseline: ExitBS-46 (ExitBS-45 user-space overlay + PhxBringup low-latency UMA/GPUVM/VMID-pin
-#           + persistent per-head VSync + Dual Display Hotplug Guard + Brightness Sync)
+# Baseline: ExitBS-47 (ExitBS-46 low-latency PhxBringup + VCN zero-fragmentation heap relief
+#           + 288MB WindowServer surface-keep sweet spot + selectable macOS background debloat)
 #
 # Usage:
 #   sudo bash post-install/install-macos-gpu-stack.sh
+#   sudo bash post-install/install-macos-gpu-stack.sh --mem-opt safe|extreme|skip
 #   sudo bash post-install/install-macos-gpu-stack.sh --dir /path/to/offline/packages
 #
 # Offline directory (optional --dir) may contain:
 #   - nullarc-v0.7.0-macos26-x86_64.tar.gz (or nullarc-v0.7.0.tar.gz)
 #   - nullarc-v0.14.0-macos26-x86_64.tar.gz
-#   - ThinkBook-14p-2025-ExitBS45-Overlay-v1.0.0.tar.gz
+#   - ThinkBook-14p-2025-ExitBS47-Overlay-v1.2.0.tar.gz
 # Any missing package is downloaded automatically from official GitHub Releases and SHA-256 verified.
 
 set -euo pipefail
@@ -23,14 +24,19 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LOCAL_DIR=""
+MEM_OPT_MODE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dir)
       LOCAL_DIR="${2:-}"
       shift 2
       ;;
+    --mem-opt)
+      MEM_OPT_MODE="${2:-}"
+      shift 2
+      ;;
     -h|--help)
-      sed -n '2,15p' "$0"
+      sed -n '2,16p' "$0"
       exit 0
       ;;
     *)
@@ -43,8 +49,8 @@ done
 URL_V07="https://github.com/AgnoyZ/nullarc/releases/download/v0.7.0/nullarc-v0.7.0-macos26-x86_64.tar.gz"
 URL_V14="https://github.com/AgnoyZ/nullarc/releases/download/v0.14.0/nullarc-v0.14.0-macos26-x86_64.tar.gz"
 SHA_V14="0c3578ad869c838ffc6f49b6e77824550783b955d7a770e2763cf6a1ba42c012"
-URL_OVERLAY="https://github.com/lcy0828/ThinkBook-14p-2025-Ryzen-Hackintosh-EFI/releases/download/v1.0.0-exitbs45/ThinkBook-14p-2025-ExitBS45-Overlay-v1.0.0.tar.gz"
-SHA_OVERLAY="2b92ec2a14e32ecfd23e694ff9f951d76addc2f2afb53704044adc61ba2acf0c"
+URL_OVERLAY="https://github.com/lcy0828/ThinkBook-14p-2025-Ryzen-Hackintosh-EFI/releases/download/v1.2.0-exitbs47/ThinkBook-14p-2025-ExitBS47-Overlay-v1.2.0.tar.gz"
+SHA_OVERLAY="8d670df43c88d29c190151667fe002e0d45ed73acbf53b06182ea8b62d314b6b"
 
 CACHE_DIR="${LOCAL_DIR:-/tmp/thinkbook-21vr-dl-cache}"
 mkdir -p "$CACHE_DIR"
@@ -83,7 +89,7 @@ fetch_pkg() {
 }
 
 echo "=================================================================="
-echo " ThinkBook 14+ 2025 (21VR) — ExitBS-46 Radeon 780M Full Stack"
+echo " ThinkBook 14+ 2025 (21VR) — ExitBS-47 Radeon 780M Full Stack"
 echo "=================================================================="
 
 echo "== [1/8] 检查 macOS Tahoe、SIP (0x803) 与 PhxBringup.kext..."
@@ -106,12 +112,12 @@ cleanup() { rm -rf "$STAGE"; }
 trap cleanup EXIT
 mkdir -p "$STAGE"
 
-echo "== [2/8] 获取并校验 NullArc v0.7.0 / v0.14.0 与 ExitBS-45 定制覆盖包..."
+echo "== [2/8] 获取并校验 NullArc v0.7.0 / v0.14.0 与 ExitBS-47 定制覆盖包..."
 fetch_pkg "nullarc-v0.7.0-macos26-x86_64.tar.gz" "$URL_V07" "" "nullarc-v0.7.0.tar.gz"
 TGZ07="$FETCHED_PATH"
 fetch_pkg "nullarc-v0.14.0-macos26-x86_64.tar.gz" "$URL_V14" "$SHA_V14"
 TGZ14="$FETCHED_PATH"
-fetch_pkg "ThinkBook-14p-2025-ExitBS45-Overlay-v1.0.0.tar.gz" "$URL_OVERLAY" "$SHA_OVERLAY"
+fetch_pkg "ThinkBook-14p-2025-ExitBS47-Overlay-v1.2.0.tar.gz" "$URL_OVERLAY" "$SHA_OVERLAY"
 TGZ_OV="$FETCHED_PATH"
 
 tar -C "$STAGE" -xzf "$TGZ07"
@@ -138,19 +144,28 @@ install -m 755 "$SCRIPT_DIR/scripts/phxboot.sh" "$G/phxboot.sh"
 bash -n "$G/full.sh"
 bash -n "$G/phxboot.sh"
 
-# 仅排除系统设置 .appex + AvatarPickerMemojiPicker；所有浏览器与原生 SwiftUI App 100% 保持 780M 满血硬加速
+# 仅排除系统设置 .appex 与纯后台零渲染系统守护；所有浏览器与用户 App 100% 保持 780M 满血硬加速
 if [ -n "$PY" ]; then
   "$PY" - "$G/nvmtl-deny-extra.txt" <<'PYEOF'
 import glob, os, plistlib, sys
 app_exes = {plistlib.load(open(ip,"rb")).get("CFBundleExecutable") for pat in ("/Applications/*.app","/Applications/*/*.app","/System/Applications/*.app","/System/Applications/*/*.app") for d in glob.glob(pat) for ip in [os.path.join(d,"Contents/Info.plist")] if os.path.isfile(ip)}
 must_allow_780m = {
-    "Activity Monitor", "Calendar", "Notes", "Reminders", "Terminal",
-    "com.apple.WebKit.GPU", "com.apple.SafariPlatformSupport.Helper", "WindowServer",
+    "WindowServer", "Dock", "Finder", "ControlCenter", "NotificationCenter", "SystemUIServer",
+    "iconservicesagent", "WallpaperAerialsExtension", "VTDecoderXPCService", "VTEncoderXPCService",
+    "UURemote", "UURemoteServer",
+    "Activity Monitor", "Calendar", "Notes", "Reminders", "Terminal", "Preview",
+    "com.apple.WebKit.GPU", "com.apple.SafariPlatformSupport.Helper",
     "Arc Helper (GPU)", "Brave Browser Helper (GPU)", "Chromium Helper (GPU)",
-    "Google Chrome Helper (Aperitif)", "Google Chrome Helper (Aperitif GPU)", "Google Chrome Helper (GPU)",
+    "Google Chrome", "Google Chrome Helper (Aperitif)", "Google Chrome Helper (Aperitif GPU)", "Google Chrome Helper (GPU)",
     "Microsoft Edge Helper (GPU)", "Opera Helper (GPU)", "Vivaldi Helper (GPU)",
 }
-ext_exes = {"AvatarPickerMemojiPicker"}
+ext_exes = {
+    "AvatarPickerMemojiPicker", "AquaAppearanceHelper", "BiomeAgent", "LinkedNotesUIService",
+    "MTLAssetUpgraderD", "PhotosReliveWidget", "ReportCrash", "SafeEjectGPUService",
+    "ThemeWidgetControlViewService", "assistantd", "biomed", "corespotlightd",
+    "diagnostics_agent", "duetexpertd", "feedbackd", "homed", "mds", "mds_stores",
+    "parsecd", "siriactionsd", "suggestd", "systemmigrationd", "triald",
+}
 for pat in ("/System/Applications/System Settings.app/Contents/PlugIns/*.appex","/System/Library/ExtensionKit/Extensions/*.appex"):
     for d in glob.glob(pat):
         ip = os.path.join(d,"Contents/Info.plist")
@@ -166,7 +181,7 @@ ext_exes = (ext_exes - app_exes) - must_allow_780m
 open(sys.argv[1],"w").write("".join(f"{n}\n" for n in sorted(ext_exes)))
 PYEOF
 else
-  printf 'AvatarPickerMemojiPicker\n' > "$G/nvmtl-deny-extra.txt"
+  printf 'AvatarPickerMemojiPicker\nsystemmigrationd\nSafeEjectGPUService\nMTLAssetUpgraderD\n' > "$G/nvmtl-deny-extra.txt"
 fi
 chmod 644 "$G/nvmtl-deny-extra.txt"
 touch "$G/phxboot-m2"
@@ -336,8 +351,8 @@ done
 if [ -f "$H/.nvmtl.new/nvrm610.conf" ]; then
   sed -i '' 's|^NVMTL_ALLOW_NN=.*|NVMTL_ALLOW_NN=Preview,qlmanage,QuickLookUIService,Lark Helper,Feishu,WeChat|' "$H/.nvmtl.new/nvrm610.conf"
   grep -q '^NVMTL_RP_LIGHT=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_RP_LIGHT=1\n' >> "$H/.nvmtl.new/nvrm610.conf"
-  grep -q '^NVMTL_SURF_KEEP_MAX_BYTES=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_SURF_KEEP_MAX_BYTES=67108864\nNVMTL_SURF_KEEP_MAX_ENTRIES=24\n' >> "$H/.nvmtl.new/nvrm610.conf"
-  grep -q '^NVMTL_SURF_KEEP_WS_GRACE_MS=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_SURF_KEEP_WS_GRACE_MS=15000\nNVMTL_SURF_KEEP_WS_MAX_ENTRIES=160\nNVMTL_SURF_KEEP_WS_MAX_MB=640\n' >> "$H/.nvmtl.new/nvrm610.conf"
+  grep -q '^NVMTL_SURF_KEEP_MAX_BYTES=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_SURF_KEEP_MAX_BYTES=67108864\nNVMTL_SURF_KEEP_MAX_ENTRIES=16\nNVMTL_SURF_KEEP_GRACE_MS=250\n' >> "$H/.nvmtl.new/nvrm610.conf"
+  grep -q '^NVMTL_SURF_KEEP_WS_GRACE_MS=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_SURF_KEEP_WS_GRACE_MS=3000\nNVMTL_SURF_KEEP_WS_MAX_ENTRIES=80\nNVMTL_SURF_KEEP_WS_MAX_MB=288\n' >> "$H/.nvmtl.new/nvrm610.conf"
   grep -q '^NVMTL_WS_TEX_POOL=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_WS_TEX_POOL=1\n' >> "$H/.nvmtl.new/nvrm610.conf"
 fi
 cat > "$H/.nvmtl.new/app-profiles.conf" <<'EOF'
@@ -440,6 +455,42 @@ launchctl enable system/local.phxboot 2>/dev/null || true
 nvram phxfb-boot=1
 nvram IONVRAM-FORCESYNCNOW-PROPERTY=phxfb-boot 2>/dev/null || true
 
+# 可选后台内存精简 (支持 --mem-opt safe|extreme|skip 或终端交互选择)
+MEM_SCRIPT="$SCRIPT_DIR/optimize-macos-memory.sh"
+if [ -f "$MEM_SCRIPT" ]; then
+  case "$MEM_OPT_MODE" in
+    safe)
+      bash "$MEM_SCRIPT" --safe
+      ;;
+    extreme|with-siri-homekit)
+      bash "$MEM_SCRIPT" --with-siri-homekit
+      ;;
+    skip|none)
+      echo "  -> 已按参数跳过后台服务内存精简 (后续可随时运行: sudo bash post-install/optimize-macos-memory.sh)"
+      ;;
+    "")
+      if [ -t 0 ]; then
+        echo ""
+        echo "------------------------------------------------------------------"
+        echo "可选步骤: 是否同时执行 macOS 黑苹果后台内存精简? (随时可 --restore 一键恢复)"
+        echo "  [1] 标准安全模式 (推荐默认: 关照片AI扫描/无效实验框架/遥测崩溃上报，保留 Siri 与 家庭HomeKit)"
+        echo "  [2] 极致省内存模式 (在 [1] 基础上，额外关闭 Siri 语音助手全家桶 与 家庭HomeKit)"
+        echo "  [3] 暂不执行 (保持 macOS 原厂后台服务)"
+        printf "请选择 [1/2/3] (默认 1): "
+        read -r mem_choice || mem_choice="1"
+        case "${mem_choice:-1}" in
+          1) bash "$MEM_SCRIPT" --safe ;;
+          2) bash "$MEM_SCRIPT" --with-siri-homekit ;;
+          *) echo "  -> 已跳过后台服务精简 (后续可随时运行: sudo bash post-install/optimize-macos-memory.sh)" ;;
+        esac
+      fi
+      ;;
+    *)
+      echo "警告: 未知 --mem-opt 参数 '$MEM_OPT_MODE' (支持 safe|extreme|skip)，已跳过后台精简。"
+      ;;
+  esac
+fi
+
 if [ ! -x /Library/Developer/CommandLineTools/usr/bin/python3 ]; then
   echo ""
   echo "提示: 检测到系统尚未安装 Xcode Command Line Tools (python3)。"
@@ -448,11 +499,11 @@ fi
 
 echo ""
 echo "=================================================================="
-echo "成功! ThinkBook 14+ 2025 (21VR) ExitBS-46 全套核显加速环境已部署完成!"
+echo "成功! ThinkBook 14+ 2025 (21VR) ExitBS-47 全套核显加速环境已部署完成!"
 echo "  - Radeon 780M Metal 3 + 4565 MiB DEVICE_LOCAL VRAM + 2282 MiB GTT (8192 UMA 槽位 / CLFLUSHOPT / 合成器 VMID 锁定)"
 echo "  - 3072x1920 2x HiDPI 异步硬件零拷贝 + 125Hz 丝滑背光 + 登录界面亮度记忆 + 分屏独立 VSync"
+echo "  - WindowServer 288MB 联动甜点 + VCN 4.0.2 硬编解零碎片自动回收 + 零渲染后台隔离"
 echo "  - 全系浏览器 (Chrome/Edge/Safari/Arc) 100% 满血 780M 硬件加速 (含 Google Maps 3D)"
-echo "  - 原生双屏热插拔防卡死护栏 + VCN 4.0.2 硬件编解码 (H.264/HEVC/LLRC)"
 echo "请重启 macOS 享受完整满血体验！"
 echo "如遇黑屏需回退固件帧缓冲，可在恢复终端执行: touch /Users/Shared/gpu/phxboot-off"
 echo "=================================================================="
