@@ -1,5 +1,22 @@
 # 更新日志与里程碑（Changelog）
 
+## `v1.3.0-exitbs49` (2026-12-29) — PhxAccel 共享物理池与双屏 VSync 解耦、Electron/Dawn 防死锁、全应用通用异步与同款 4K 静态壁纸瘦身
+
+本版本从内核显示驱动、Metal 用户态同步机制到后台壁纸解码链路进行了全栈根治性升级（无需单独适配某个第三方软件，对当前与未来所有 Metal / Electron / WebGPU 应用通用生效）：
+
+- **内核显示加速驱动 `PhxAccel.kext` (`B6F8B427`, `ExitBS-48`)**
+  1. **消除双屏冗余内核联动池（立省 `~960+ MiB` Wired Memory）**：裁撤外接屏 Head 1 未使用的 `512 MiB` 物理连续池，并将内屏 Head 0 的 `8 GiB` 逻辑帧缓冲孔径复用至单一 `64 MiB` 物理暂存池（`NMX_ACCEL` 模式下按需映射）；实机双屏全套办公与开发软件常驻下，纯内核联动内存稳态仅 **`~3.45 GiB`**（全程 `0 Swap`、`0` 内存压缩）。
+  2. **内屏 3K 异步零拷贝完成回调与外接屏 120 Hz VSync 彻底解耦**：`nvAccelPhxAsyncCompletion` 对内屏 Head 0 关闭冗余的软件二次 VBL 等待（DCN0 硬件 `zcFlip` 本身已等待 VBL 寄存器锁存），同时完整保留外接屏 Head 1 (`120 Hz` BAR0 拷贝) 的 `debug.nvaccel_iop_vsync=1`，彻底根治双屏下在内屏拖动窗口或终端（如 `Motty`）高频打字掉入 `30 fps` 双重 VBL 延迟的问题。
+- **Metal 3 用户态驱动 `NVMTLDriver` (`BD5558FB`, `ExitBS-49`) 与通用运行策略**
+  1. **根治 Electron 44+ / Chromium `SkiaGraphite` (`Dawn`) 死锁卡死（如 `Antigravity` / 新版 Electron 应用无响应）**：
+     - 将 `scheduled` 与 `completed` 回调拆分为独立串行队列（`com.nvmtl.scheduled-callbacks` 与 `com.nvmtl.command-callbacks`），注入 `dispatch_queue_set_specific` 队列重入检测，并为 `waitUntilScheduled` (`50 ms`) / `waitUntilCompleted` (`250 ms`) 增加有界回调组等待，彻底打破 `Dawn` `DeviceBase::mMutex` 与 Metal 回调队列之间的 `AB-BA` 死锁；
+     - 在 `nvmtlFinishExecution:` 兜底排空多段命令缓冲提前中止时未退休的 `MTLSharedEvent` 信号（`p->signalEvent` / `p->signals` / `_g79Sig`），杜绝孤儿序号导致 Chromium `SwapBuffers` 静默永久挂起；
+     - 为进程内 `nvmtl_event_wait(..., UINT64_MAX)` 增加 `25 ms` 切片轮询与 `1500 ms` 全空队列（`0 pending / 0 pumping / 0 inflight / 0 marking`）死锁自愈保护。
+  2. **全应用通用无锁异步配置 (`app-profiles.conf`)**：在保留视频会议/录屏/远程桌面 `strict_sync` 与 `WindowServer` `compositor` 护栏的同时，新增 `app * relaxed` 通配规则（共 23 条规则，`<= 32` 硬上限），所有当前与未来的第三方 Metal 应用默认自动启用无锁异步提交，零着色器重编译开销。
+  3. **3K HiDPI 表面零抖动按需驻留 (`nvrm610.conf`) 与 256B 行跨距对齐**：将 `WindowServer` 表面按需驻留配额调优至 `512 MB / 128 项 / 10s`、普通应用调优至 `256 MB / 64 项 / 2s`（空闲到期自动释放不占常驻内存），并对齐 `copyIOSurfaceSharedTextureProperties:` 行跨距至 `>= 256 B`，彻底消除 `2560×1600` / `3072×1920` 3K 窗口拖动与缩放时的数千次 `IOSurface` 反复重映射抖动。
+- **动态航拍视频壁纸一键转 1:1 同款 4K 静态壁纸 (`post-install/optimize-macos-memory.sh`)**
+  - 新增零外部依赖（免安装 Xcode CLT）的 `--static-wallpaper` 与 `--all` 档位（并已集成至 `install-macos-gpu-stack.sh` 交互菜单默认推荐项），自动识别当前 macOS Tahoe 动态航拍视频壁纸并提取同款 `3840×2160` 原生 4K 静态 PNG 应用到全部桌面空间，直接省去后台常驻的 2 个 4K HEVC `VTDecoderXPCService` + `WallpaperAerialsExtension`（约 **`~250 MiB`** 内存），且随时可通过 `--restore` 一键切回原版动态壁纸。
+
 ## `v1.2.0-exitbs47` (2026-12-29) — 780M 驱动栈瘦身、VCN 零碎片回收与可选档位后台内存精简
 
 本版本在不牺牲任何浏览器（Chrome / Safari / Edge / Arc）或用户 App 满血 780M 硬件加速的前提下，大幅压低联动内存（Wired Memory）与后台常驻占用：

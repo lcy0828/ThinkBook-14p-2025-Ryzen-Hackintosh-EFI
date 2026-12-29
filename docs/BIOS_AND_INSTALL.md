@@ -35,7 +35,7 @@
    > **提示**：首次安装与第一次进桌面阶段使用的是 UEFI 固件帧缓冲（暂未加载 780M 硬件加速），属于正常现象。
 3. 进入 macOS 桌面后：
    - 将 `EFI/OC` 部署到内置硬盘的 ESP 分区（若与 Windows 11 双系统共存，**切勿覆盖 `\EFI\Microsoft\Boot\bootmgfw.efi`**）；
-   - 安装 Xcode Command Line Tools（外接屏 EDID 解析与脚本依赖）：
+   - （推荐）安装 Xcode Command Line Tools（用于外接显示器 EDID 动态解析 `hdmimode.py`；核显安装与内存优化脚本本身已支持无 CLT 免依赖运行）：
      ```bash
      xcode-select --install
      ```

@@ -1,17 +1,18 @@
 #!/bin/bash
 # ThinkBook 14+ 2025 Ryzen Edition (21VR) — macOS Tahoe 26.7.4 One-Command Post-Install GPU Stack
-# Baseline: ExitBS-47 (ExitBS-46 low-latency PhxBringup + VCN zero-fragmentation heap relief
-#           + 288MB WindowServer surface-keep sweet spot + selectable macOS background debloat)
+# Baseline: ExitBS-49 (ExitBS-46 PhxBringup + ExitBS-48 64MB shared pool & Head 0/1 VSync decoupling
+#           + ExitBS-49 Dawn/Electron deadlock fix, universal app-profiles & 3K zero-thrash surface-keep
+#           + VCN zero-fragmentation heap relief + selectable macOS memory & 4K static wallpaper optimizer)
 #
 # Usage:
 #   sudo bash post-install/install-macos-gpu-stack.sh
-#   sudo bash post-install/install-macos-gpu-stack.sh --mem-opt safe|extreme|skip
+#   sudo bash post-install/install-macos-gpu-stack.sh --mem-opt safe-static|all|safe|with-siri-homekit|skip
 #   sudo bash post-install/install-macos-gpu-stack.sh --dir /path/to/offline/packages
 #
 # Offline directory (optional --dir) may contain:
 #   - nullarc-v0.7.0-macos26-x86_64.tar.gz (or nullarc-v0.7.0.tar.gz)
 #   - nullarc-v0.14.0-macos26-x86_64.tar.gz
-#   - ThinkBook-14p-2025-ExitBS47-Overlay-v1.2.0.tar.gz
+#   - ThinkBook-14p-2025-ExitBS49-Overlay-v1.3.0.tar.gz
 # Any missing package is downloaded automatically from official GitHub Releases and SHA-256 verified.
 
 set -euo pipefail
@@ -36,7 +37,7 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     -h|--help)
-      sed -n '2,16p' "$0"
+      sed -n '2,17p' "$0"
       exit 0
       ;;
     *)
@@ -49,8 +50,8 @@ done
 URL_V07="https://github.com/AgnoyZ/nullarc/releases/download/v0.7.0/nullarc-v0.7.0-macos26-x86_64.tar.gz"
 URL_V14="https://github.com/AgnoyZ/nullarc/releases/download/v0.14.0/nullarc-v0.14.0-macos26-x86_64.tar.gz"
 SHA_V14="0c3578ad869c838ffc6f49b6e77824550783b955d7a770e2763cf6a1ba42c012"
-URL_OVERLAY="https://github.com/lcy0828/ThinkBook-14p-2025-Ryzen-Hackintosh-EFI/releases/download/v1.2.0-exitbs47/ThinkBook-14p-2025-ExitBS47-Overlay-v1.2.0.tar.gz"
-SHA_OVERLAY="8d670df43c88d29c190151667fe002e0d45ed73acbf53b06182ea8b62d314b6b"
+URL_OVERLAY="https://github.com/lcy0828/ThinkBook-14p-2025-Ryzen-Hackintosh-EFI/releases/download/v1.3.0-exitbs49/ThinkBook-14p-2025-ExitBS49-Overlay-v1.3.0.tar.gz"
+SHA_OVERLAY="63aa9f939ea8fb9c8c680ca6bb8d7a1c982db1dd4064563e2be7a4cc646e2cd7"
 
 CACHE_DIR="${LOCAL_DIR:-/tmp/thinkbook-21vr-dl-cache}"
 mkdir -p "$CACHE_DIR"
@@ -89,7 +90,7 @@ fetch_pkg() {
 }
 
 echo "=================================================================="
-echo " ThinkBook 14+ 2025 (21VR) — ExitBS-47 Radeon 780M Full Stack"
+echo " ThinkBook 14+ 2025 (21VR) — ExitBS-49 Radeon 780M Full Stack"
 echo "=================================================================="
 
 echo "== [1/8] 检查 macOS Tahoe、SIP (0x803) 与 PhxBringup.kext..."
@@ -112,12 +113,12 @@ cleanup() { rm -rf "$STAGE"; }
 trap cleanup EXIT
 mkdir -p "$STAGE"
 
-echo "== [2/8] 获取并校验 NullArc v0.7.0 / v0.14.0 与 ExitBS-47 定制覆盖包..."
+echo "== [2/8] 获取并校验 NullArc v0.7.0 / v0.14.0 与 ExitBS-49 定制覆盖包..."
 fetch_pkg "nullarc-v0.7.0-macos26-x86_64.tar.gz" "$URL_V07" "" "nullarc-v0.7.0.tar.gz"
 TGZ07="$FETCHED_PATH"
 fetch_pkg "nullarc-v0.14.0-macos26-x86_64.tar.gz" "$URL_V14" "$SHA_V14"
 TGZ14="$FETCHED_PATH"
-fetch_pkg "ThinkBook-14p-2025-ExitBS47-Overlay-v1.2.0.tar.gz" "$URL_OVERLAY" "$SHA_OVERLAY"
+fetch_pkg "ThinkBook-14p-2025-ExitBS49-Overlay-v1.3.0.tar.gz" "$URL_OVERLAY" "$SHA_OVERLAY"
 TGZ_OV="$FETCHED_PATH"
 
 tar -C "$STAGE" -xzf "$TGZ07"
@@ -189,7 +190,7 @@ touch "$G/phxvsync-on"
 rm -f "$G/phxboot-off" "$G/phxzc-off" "$G/m2-boot-fail" /var/db/phxboot.pending
 chown -R root:wheel "$G"
 
-echo "== [4/8] 在 APFS 临时区组装并签发 ExitBS-45 (v0.14.0 + 4GB VRAM + PR#283 VCN) 用户态组件..."
+echo "== [4/8] 在 APFS 临时区组装并签发 ExitBS-49 (v0.14.0 + 4GB VRAM + PR#283 VCN + Dawn/Electron 防死锁) 用户态组件..."
 STAGE_PG="$STAGE/PhxGPU"
 STAGE_DRV="$STAGE_PG/NVMTLDriver.bundle"
 STAGE_NVMTL="$STAGE_PG/nvmtl"
@@ -230,9 +231,9 @@ codesign --force --sign - "$STAGE_DRV" >/dev/null 2>&1
 codesign --verify --strict "$STAGE_DRV"
 codesign --verify --strict "$STAGE_NVMTL/libnullarc_air_nir.dylib"
 codesign --verify --deep --strict "$STAGE_VCN"
-echo "  ✓ ExitBS-45 用户态组件签发与验签通过"
+echo "  ✓ ExitBS-49 用户态组件签发与验签通过"
 
-echo "== [5/8] 安装定制 PhxAccel.kext + NMTrustList.kext 并构建校验 AuxKC..."
+echo "== [5/8] 安装定制 PhxAccel.kext (ExitBS-48) + NMTrustList.kext 并构建校验 AuxKC..."
 rm -rf /Library/Extensions/PhxAccel.kext /Library/Extensions/NMTrustList.kext
 cp -RX "$OV/PhxAccel.kext" /Library/Extensions/PhxAccel.kext
 cp -RX "$SRC14/Library/Extensions/NMTrustList.kext" /Library/Extensions/NMTrustList.kext
@@ -351,20 +352,49 @@ done
 if [ -f "$H/.nvmtl.new/nvrm610.conf" ]; then
   sed -i '' 's|^NVMTL_ALLOW_NN=.*|NVMTL_ALLOW_NN=Preview,qlmanage,QuickLookUIService,Lark Helper,Feishu,WeChat|' "$H/.nvmtl.new/nvrm610.conf"
   grep -q '^NVMTL_RP_LIGHT=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_RP_LIGHT=1\n' >> "$H/.nvmtl.new/nvrm610.conf"
-  grep -q '^NVMTL_SURF_KEEP_MAX_BYTES=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_SURF_KEEP_MAX_BYTES=67108864\nNVMTL_SURF_KEEP_MAX_ENTRIES=16\nNVMTL_SURF_KEEP_GRACE_MS=250\n' >> "$H/.nvmtl.new/nvrm610.conf"
-  grep -q '^NVMTL_SURF_KEEP_WS_GRACE_MS=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_SURF_KEEP_WS_GRACE_MS=3000\nNVMTL_SURF_KEEP_WS_MAX_ENTRIES=80\nNVMTL_SURF_KEEP_WS_MAX_MB=288\n' >> "$H/.nvmtl.new/nvrm610.conf"
+  grep -q '^NVMTL_SURF_KEEP_MAX_BYTES=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_SURF_KEEP_MAX_BYTES=268435456\nNVMTL_SURF_KEEP_MAX_ENTRIES=64\nNVMTL_SURF_KEEP_GRACE_MS=2000\n' >> "$H/.nvmtl.new/nvrm610.conf"
+  sed -i '' 's|^NVMTL_SURF_KEEP_MAX_BYTES=.*|NVMTL_SURF_KEEP_MAX_BYTES=268435456|; s|^NVMTL_SURF_KEEP_MAX_ENTRIES=.*|NVMTL_SURF_KEEP_MAX_ENTRIES=64|; s|^NVMTL_SURF_KEEP_GRACE_MS=.*|NVMTL_SURF_KEEP_GRACE_MS=2000|' "$H/.nvmtl.new/nvrm610.conf"
+  grep -q '^NVMTL_SURF_KEEP_WS_GRACE_MS=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_SURF_KEEP_WS_GRACE_MS=10000\nNVMTL_SURF_KEEP_WS_MAX_ENTRIES=128\nNVMTL_SURF_KEEP_WS_MAX_MB=512\n' >> "$H/.nvmtl.new/nvrm610.conf"
+  sed -i '' 's|^NVMTL_SURF_KEEP_WS_GRACE_MS=.*|NVMTL_SURF_KEEP_WS_GRACE_MS=10000|; s|^NVMTL_SURF_KEEP_WS_MAX_ENTRIES=.*|NVMTL_SURF_KEEP_WS_MAX_ENTRIES=128|; s|^NVMTL_SURF_KEEP_WS_MAX_MB=.*|NVMTL_SURF_KEEP_WS_MAX_MB=512|' "$H/.nvmtl.new/nvrm610.conf"
   grep -q '^NVMTL_WS_TEX_POOL=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_WS_TEX_POOL=1\n' >> "$H/.nvmtl.new/nvrm610.conf"
 fi
 cat > "$H/.nvmtl.new/app-profiles.conf" <<'EOF'
-# ThinkBook 21VR ExitBS-45 targeted runtime sync profiles (zero shader-cache tag impact).
-# NO wildcard 'app * relaxed': WebKit.GPU, Lark Helper, camera & video-call apps stay on safe global sync.
-profile ws_async surface_commit_wait=0 schedule_after_surface_writes=0 ws_wait_internal=0
-profile chrome_async surface_commit_wait=0 schedule_after_surface_writes=0
+# NullArc v0.14.0 + ThinkBook 21VR universal per-process runtime sync profiles
+# Runtime-only profiles keep empty shader-cache tag (zero shader recompilation).
+# Hard limit in nvmtl_app_profile.h: NVMTL_APP_PROFILE_MAX_RULES = 32 (23 rules used).
 
-app WindowServer ws_async
-app "Google Chrome" chrome_async
-app "Google Chrome Helper (Aperitif)" chrome_async
-app "Google Chrome Helper (GPU)" chrome_async
+profile strict_sync surface_commit_wait=1 schedule_after_surface_writes=1
+profile compositor surface_commit_wait=1 schedule_after_surface_writes=1 ws_wait_internal=1
+profile relaxed surface_commit_wait=0 schedule_after_surface_writes=0 ws_wait_internal=0
+
+# Camera, video-call, WebRTC/WebKit media, VT, screen capture, remote desktop
+app FaceTime strict_sync
+app Zoom strict_sync
+app zoom.us strict_sync
+app "Tencent Meeting" strict_sync
+app wemeetapp strict_sync
+app "Lark Helper" strict_sync
+app "Lark Helper (GPU)" strict_sync
+app Feishu strict_sync
+app com.apple.WebKit.GPU strict_sync
+app VTDecoderXPCService strict_sync
+app VTEncoderXPCService strict_sync
+app avconferenced strict_sync
+app Camera strict_sync
+app "Photo Booth" strict_sync
+app "QuickTime Player" strict_sync
+app screencapture strict_sync
+app replayd strict_sync
+app UURemote strict_sync
+app UURemoteServer strict_sync
+app UURemoteHelper strict_sync
+app UURemoteService strict_sync
+
+# Compositor (publishes Scheduled at submit while kernel surface marks are active)
+app WindowServer compositor
+
+# All other current & future Metal apps run lock-free async!
+app * relaxed
 EOF
 chown -R root:wheel "$H/.NVMTLDriver.bundle.new" "$H/.nvmtl.new" "$VCN_PLUG_DIR/.PhxVcnVideoDecoder.bundle.new"
 chmod -R u+rwX,go+rX,go-w "$H/.NVMTLDriver.bundle.new" "$H/.nvmtl.new" "$VCN_PLUG_DIR/.PhxVcnVideoDecoder.bundle.new"
@@ -455,14 +485,20 @@ launchctl enable system/local.phxboot 2>/dev/null || true
 nvram phxfb-boot=1
 nvram IONVRAM-FORCESYNCNOW-PROPERTY=phxfb-boot 2>/dev/null || true
 
-# 可选后台内存精简 (支持 --mem-opt safe|extreme|skip 或终端交互选择)
+# 可选后台内存精简 (支持 --mem-opt safe|safe-static|all|extreme|skip 或终端交互选择)
 MEM_SCRIPT="$SCRIPT_DIR/optimize-macos-memory.sh"
 if [ -f "$MEM_SCRIPT" ]; then
   case "$MEM_OPT_MODE" in
     safe)
       bash "$MEM_SCRIPT" --safe
       ;;
-    extreme|with-siri-homekit)
+    safe-static)
+      bash "$MEM_SCRIPT" --safe --static-wallpaper
+      ;;
+    all|extreme)
+      bash "$MEM_SCRIPT" --all
+      ;;
+    with-siri-homekit)
       bash "$MEM_SCRIPT" --with-siri-homekit
       ;;
     skip|none)
@@ -473,20 +509,22 @@ if [ -f "$MEM_SCRIPT" ]; then
         echo ""
         echo "------------------------------------------------------------------"
         echo "可选步骤: 是否同时执行 macOS 黑苹果后台内存精简? (随时可 --restore 一键恢复)"
-        echo "  [1] 标准安全模式 (推荐默认: 关照片AI扫描/无效实验框架/遥测崩溃上报，保留 Siri 与 家庭HomeKit)"
-        echo "  [2] 极致省内存模式 (在 [1] 基础上，额外关闭 Siri 语音助手全家桶 与 家庭HomeKit)"
-        echo "  [3] 暂不执行 (保持 macOS 原厂后台服务)"
-        printf "请选择 [1/2/3] (默认 1): "
+        echo "  [1] 标准安全精简 + 同款 4K 静态壁纸 (推荐默认: 关后台AI扫描/遥测 + 省掉动态壁纸 4K 解码内存，保留 Siri & HomeKit)"
+        echo "  [2] 全开极致省内存模式 (在 [1] 基础上，额外关闭 Siri 语音助手全家桶 与 家庭HomeKit)"
+        echo "  [3] 仅标准安全精简 (保留 Siri、HomeKit 与动态航拍视频壁纸)"
+        echo "  [4] 暂不执行 (保持 macOS 原厂后台服务)"
+        printf "请选择 [1/2/3/4] (默认 1): "
         read -r mem_choice || mem_choice="1"
         case "${mem_choice:-1}" in
-          1) bash "$MEM_SCRIPT" --safe ;;
-          2) bash "$MEM_SCRIPT" --with-siri-homekit ;;
+          1) bash "$MEM_SCRIPT" --safe --static-wallpaper ;;
+          2) bash "$MEM_SCRIPT" --all ;;
+          3) bash "$MEM_SCRIPT" --safe ;;
           *) echo "  -> 已跳过后台服务精简 (后续可随时运行: sudo bash post-install/optimize-macos-memory.sh)" ;;
         esac
       fi
       ;;
     *)
-      echo "警告: 未知 --mem-opt 参数 '$MEM_OPT_MODE' (支持 safe|extreme|skip)，已跳过后台精简。"
+      echo "警告: 未知 --mem-opt 参数 '$MEM_OPT_MODE' (支持 safe|safe-static|all|with-siri-homekit|skip)，已跳过后台精简。"
       ;;
   esac
 fi
@@ -499,11 +537,11 @@ fi
 
 echo ""
 echo "=================================================================="
-echo "成功! ThinkBook 14+ 2025 (21VR) ExitBS-47 全套核显加速环境已部署完成!"
+echo "成功! ThinkBook 14+ 2025 (21VR) ExitBS-49 全套核显加速环境已部署完成!"
 echo "  - Radeon 780M Metal 3 + 4565 MiB DEVICE_LOCAL VRAM + 2282 MiB GTT (8192 UMA 槽位 / CLFLUSHOPT / 合成器 VMID 锁定)"
-echo "  - 3072x1920 2x HiDPI 异步硬件零拷贝 + 125Hz 丝滑背光 + 登录界面亮度记忆 + 分屏独立 VSync"
-echo "  - WindowServer 288MB 联动甜点 + VCN 4.0.2 硬编解零碎片自动回收 + 零渲染后台隔离"
-echo "  - 全系浏览器 (Chrome/Edge/Safari/Arc) 100% 满血 780M 硬件加速 (含 Google Maps 3D)"
+echo "  - PhxAccel 64MB 共享物理池 (省 ~960MB 联动内存) + 内屏 3K 60Hz 零拷贝与外屏 120Hz 独立 VSync 解耦"
+echo "  - NVMTLDriver 回调队列防重入 + 全应用通用异步 (app * relaxed) + WS 512MB / App 256MB 3K 零抖动按需缓存"
+echo "  - VCN 4.0.2 硬编解零碎片自动回收 + 全系浏览器 & Electron/Dawn 应用 (Antigravity/VS Code/Chrome) 满血稳定硬加速"
 echo "请重启 macOS 享受完整满血体验！"
 echo "如遇黑屏需回退固件帧缓冲，可在恢复终端执行: touch /Users/Shared/gpu/phxboot-off"
 echo "=================================================================="

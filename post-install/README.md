@@ -14,17 +14,21 @@ sudo bash post-install/install-macos-gpu-stack.sh --dir /path/to/packages
 
 ## 常用开关与自定义
 
-- **黑苹果后台内存精简与恢复工具（可自由选择是否保留 Siri / HomeKit）**：
-  提供交互式菜单与命令行两种方式，100% 保留通知中心、iCloud、隔空投送、蓝牙音频与本机聚焦搜索，随时可一键还原：
+- **黑苹果后台内存精简与恢复工具（可自由组合选择：后台遥测精简 / Siri & HomeKit / 动态航拍壁纸转 1:1 同款 4K 静态壁纸）**：
+  提供交互式菜单与命令行两种方式，零外部依赖（免装 Xcode CLT），100% 保留通知中心、iCloud、隔空投送、蓝牙音频与本机聚焦搜索，随时可一键还原：
   ```bash
-  # 交互式菜单（自由选择 [1] 标准安全模式 / [2] 极致模式(关 Siri & HomeKit) / [3] 恢复原厂默认）
+  # 交互式菜单（自由选择标准精简 / 同款 4K 静态壁纸 / 关闭 Siri & HomeKit / 恢复原厂默认）
   sudo bash post-install/optimize-macos-memory.sh
 
-  # 非交互命令行模式
-  sudo bash post-install/optimize-macos-memory.sh --safe               # 标准安全精简（保留 Siri & HomeKit）
-  sudo bash post-install/optimize-macos-memory.sh --with-siri-homekit  # 极致精简（额外关闭 Siri & HomeKit）
+  # 非交互命令行模式（各开关可单独使用或自由组合）
+  sudo bash post-install/optimize-macos-memory.sh --safe               # 标准安全精简（保留 Siri/HomeKit 与原壁纸）
+  sudo bash post-install/optimize-macos-memory.sh --safe --static-wallpaper
+                                                                       # 标准安全精简 + 动态壁纸转 1:1 同款 4K 静态图（省 ~250 MiB 解码内存）
+  sudo bash post-install/optimize-macos-memory.sh --with-siri-homekit  # 标准精简 + 关闭 Siri & HomeKit
+  sudo bash post-install/optimize-macos-memory.sh --all                # 全开极致精简（标准 + 关 Siri/HomeKit + 同款 4K 静态壁纸）
+  sudo bash post-install/optimize-macos-memory.sh --static-wallpaper   # 仅将当前动态航拍壁纸转为同款 4K 静态壁纸
   bash post-install/optimize-macos-memory.sh --status                  # 查看当前状态与实时内存（免 sudo）
-  sudo bash post-install/optimize-macos-memory.sh --restore            # 一键完整恢复 macOS 原厂默认服务
+  sudo bash post-install/optimize-macos-memory.sh --restore            # 一键完整恢复 macOS 原厂默认服务与原版动态壁纸
   ```
 - **应急关闭核显加速（回退 UEFI 固件帧缓冲）**：
   ```bash
