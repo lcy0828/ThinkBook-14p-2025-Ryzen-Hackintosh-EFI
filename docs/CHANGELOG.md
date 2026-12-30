@@ -1,5 +1,18 @@
 # 更新日志与里程碑（Changelog）
 
+## `v1.6.0-exitbs52` (2026-12-30) — 内屏 120 Hz 顶部黑线 (`OPTC0_UNDERFLOW`) 硬件根治 + NullArc Metal 3 内存弹性架构升级
+
+本版本同时解决了双屏 120 Hz 高带宽零拷贝下的**内屏顶部偶发黑线（`OPTC0_UNDERFLOW`）**与核显驱动长期缺乏 **macOS XNU 系统内存压力联动 & 后台进程闲置锁页自动释放** 两大底层架构痛点：
+
+- **内屏原生 `3072×1920 @ 120 Hz` 顶部黑线硬件级根治（`edp0-120hz` `df28507f`，源码已同步至 `post-install/src/edp0_120hz.c` / `edp120_dml_regs.h`）**
+  1. **对齐 `PhxAMDFB` 零拷贝真实 GPUVM (`VMID=3`) 预取模型**：启用 `gpuvm_enable = 1` 重跑 Linux `DML 3.1.4` 求解器，将 `HUBP0_PREFETCH_SETTINGS` 从 `2.75` 行升级为 `4.75` 行（`0x130aaaaa`），补齐 `VBLANK_PARAMETERS_0 = 0x405` 与 `FLIP_PARAMETERS_0/1/2 = 0x405 / 0x31 / 0x62`，彻底消除消隐区 GPUVM 页表走表挤占像素预取带宽；
+  2. **扩容 DCN 3.1.4 CRB 缓冲并重设 LPDDR5X 四组水位线 (`WM_A..D`)**：将 Pipe 0 `DET0` 从 UEFI GOP 的 `192 KB`（3 段）翻倍至 **`384 KB`（6 段）**、`COMPBUF` 从 `128 KB` 扩容至 **`1024 KB`（16 段）**，写入 `COMPBUF_RESERVED_SPACE` 并按 LPDDR5X-7500 + 双屏 120 Hz 写入 `WM_A..D` 全套紧急/自刷新/Z8/P-State 水位线（`URG=0xcf, TRIP=0x60, SR=0x372/0x342`）；
+  3. **SMU 13 时钟护栏与 DMUB `CLK_MGR_NOTIFY_CLOCKS` 闭环**：严格对齐 Linux `dcn314_clk_mgr.c`，切换 120 Hz 前向 SMU 下发 `AllowZstatesEntry(0)`、`SetHardMinDcfclkByFreq(400 MHz)`、`SetMinDeepSleepDcfclk(200 MHz)` 并通过 DMUB Inbox1 同步时钟表，防止双屏 120 Hz 扫描期间 `FCLK` 跌落至 `400 MHz` 引发 `OPTC0` 瞬时饥饿（60 Hz 回退路径实现 100% 对称还原）；开机与持续负载实测 `HUBP0_UFL = 0`、`OPTC0_UFL = 0`。
+- **Metal 3 用户态驱动 `NVMTLDriver` (`4FE957CF-64F0-35BB-8C7D-C91BF073E900`, `ExitBS-52`) 内存弹性架构**
+  1. **接入 macOS 原生 `DISPATCH_SOURCE_TYPE_MEMORYPRESSURE` (`WARN / CRITICAL`)**：每个 Metal 进程启动时在 `com.nvmtl.mem-elasticity` 队列注册 XNU 内存压力监听；当系统内存吃紧时瞬时释放闲置 `IOSurface` `Host` 锁页、清空停放的死 `MTLBuffer` (`g_bpark`)、释放全部空置 `GTT` 子分配块 (`g_pool` `nlive == 0`) 与 `WindowServer` 临时纹理池，同时内置 **`WindowServer` 120 Hz 帧间隙热表面保护盾**（防止帧间瞬态 `CFGetRetainCount == 1` 误逐屏幕活跃图层导致掉帧）；
+  2. **自休眠 `SURF_KEEP` 僵尸 `IOSurface` 与 `GTT` 闲置收割定时器**：修复原驱动仅在下一次新建 `IOSurface` 时才检查过期、导致切入后台进程永久锁死数百 MB `Host` Wired 物理页的漏洞；进程闲置后自动释放无外部引用的死 `IOSurface` 与 `HOST_VISIBLE` `GTT` 停放缓冲（保留免费 BIOS UMA 中的 `Private` 缓冲复用），清零后定时器自动进入 `DISPATCH_TIME_FOREVER`（**`0%` 空闲 CPU 唤醒**）；
+  3. **核显 (`gfx1103` UMA) 自动关闭 `res2 / res3` 反向系统内存换页 (`NVMTL_NO_RES2=1`) + C11 `_Atomic` 并发加固**：自动识别 `VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU`，严禁把冷纹理从空余 `~2.8 GiB` 的 4 GB BIOS UMA 反向搬入新锁死的 macOS `GTT` 系统内存（消除双倍占内存与无谓 LPDDR5X 带宽拷贝），并将跨线程分配统计全部升级为硬件原子 `_Atomic`。
+
 ## `v1.5.0-exitbs51` (2026-12-29) — 突破 UEFI GOP 限制！内屏原生 3072×1920 @ 120.00 Hz + 120/60 Hz 原生 DRR + 双屏 120 Hz 晶振锁相
 
 本版本彻底打破联想 UEFI GOP 仅以 `60 Hz` 点亮 eDP 的历史瓶颈，通过从原厂 E-DDC DisplayID 2.0 解析时序、引入 Linux 主线 `DML 3.1.4` 单管道求解器、DMUB `DIG1_TRANSMITTER_CONTROL v1.7` 训练 `4×HBR3 (8.10 Gbps)` eDP 1.4 ILR 链路，并升级 `PhxAMDFB` 启动前热重探与 `CVDisplayLink` 晶振锁定，首次在 ThinkBook 14+ 2025 (`21VR`) 上实现**开机第一帧即原生双屏 120 Hz 满血运行**：

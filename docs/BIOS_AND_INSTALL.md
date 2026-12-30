@@ -6,7 +6,7 @@
 
 | 选项 | 推荐值 | 说明 |
 | --- | --- | --- |
-| **UMA Frame Buffer Size** | **32G 内存推荐 `4 GB`**<br>*(16G 内存推荐 `2 GB`)* | `4 GB` 可完整解锁 `4565 MiB` Metal 3 显存上限；驱动自动识别 `2 GB / 4 GB`。<br>**注**：BIOS 划给核显的 UMA 显存会被 macOS 活动监视器直接计入“联动内存 (Wired Memory) → 已使用内存”，属正常硬件保留机制 |
+| **UMA Frame Buffer Size** | **32G 内存推荐 `4 GB`（或按需选 `2 GB`）**<br>*(16G 内存推荐 `2 GB`)* | `4 GB` 可完整解锁 `4565 MiB` Metal 3 显存上限；若平时不玩重度 3D 游戏、希望多留 `2 GB` 系统可用内存，双屏 120 Hz 办公选 `2 GB` 同样绰绰有余（实测重度双屏 120Hz 仅占 `~0.9–1.1 GiB` UMA），驱动自动识别 `2 GB / 4 GB`。<br>**注**：BIOS 划给核显的 UMA 显存会被 macOS 活动监视器直接计入“联动内存 (Wired Memory) → 已使用内存”，属正常硬件保留机制 |
 | **Secure Boot** | **Disabled** | OpenCore 未签名启动必需 |
 | **AMD SVM (Virtualization)** | **Enabled** | 启用 `AMDHV.kext` 原生 AMD-V 虚拟化 / Docker / Kiri |
 | **Fast Boot** | **Disabled** | 便于选盘与避免 USB 枚举异常 |

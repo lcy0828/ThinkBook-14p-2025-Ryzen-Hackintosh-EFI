@@ -52,12 +52,15 @@ enum {
     SMU_OK       = 0x1,
     SMU_FAILED   = 0xFF,
 
-    SMU_MSG_GET_VERSION   = 0x02,
-    SMU_MSG_SET_DISPCLK   = 0x04,
-    SMU_MSG_SET_DPPCLK    = 0x06,
-    SMU_MSG_GET_FCLK      = 0x0A,
-    SMU_MSG_GET_DPREFCLK  = 0x13,
-    SMU_MSG_GET_DTBCLK    = 0x14,
+    SMU_MSG_GET_VERSION         = 0x02,
+    SMU_MSG_SET_DISPCLK         = 0x04,
+    SMU_MSG_SET_DPPCLK          = 0x06,
+    SMU_MSG_SET_HARD_MIN_DCFCLK = 0x07,
+    SMU_MSG_SET_MIN_DS_DCFCLK   = 0x08,
+    SMU_MSG_GET_FCLK            = 0x0A,
+    SMU_MSG_GET_DPREFCLK        = 0x13,
+    SMU_MSG_GET_DTBCLK          = 0x14,
+    SMU_MSG_ALLOW_ZSTATES       = 0x15,
 };
 
 // DMCUB registers
@@ -84,6 +87,16 @@ enum {
     REG_DPPCLK0_DTO_PARAM       = 0x00159,
     REG_DPPCLK1_DTO_PARAM       = 0x0015a,
     REG_DPPCLK_DTO_CTRL         = 0x00176,
+
+    REG_COMPBUF_CTRL            = 0x0397a,
+    REG_DET0_CTRL               = 0x0397b,
+    REG_DET1_CTRL               = 0x0397c,
+    REG_DET2_CTRL               = 0x0397d,
+    REG_DET3_CTRL               = 0x0397e,
+    REG_COMPBUF_RESV_SPACE      = 0x03984,
+    REG_DCHUBBUB_DBG_CTL0       = 0x03985,
+    REG_WM_A_BASE               = 0x039bd,
+    REG_WM_CHANGE_CNTL          = 0x039e2,
 
     REG_VTG0_CONTROL            = 0x039ed,
     REG_HUBP0_DCHUBP_CNTL       = 0x03ab3,
@@ -384,6 +397,33 @@ static int dmub_send_cmd(const dmub_inbox_t *ib, const uint8_t cmd[64]) {
     }
     say("edp0-120hz: DMCUB inbox1 timeout (wp=0x%x rp=0x%x)", nw, rd(REG_DMCUB_INBOX1_RPTR));
     return -2;
+}
+
+// DMUB CLK_MGR_NOTIFY_CLOCKS (type=73, sub_type=0, payload=28 bytes)
+static int dmub_notify_clocks(const dmub_inbox_t *ib, uint32_t disp_khz, uint32_t dpp_khz,
+                              uint32_t dcf_khz, uint32_t dcf_ds_khz) {
+    uint8_t cmd[64];
+    memset(cmd, 0, sizeof(cmd));
+    cmd[0] = 73; // DMUB_CMD__CLK_MGR
+    cmd[1] = 0;  // DMUB_CMD__CLK_MGR_NOTIFY_CLOCKS
+    cmd[3] = 28; // sizeof(struct dmub_clocks)
+    memcpy(cmd + 4,  &disp_khz,   4);
+    memcpy(cmd + 8,  &dpp_khz,    4);
+    memcpy(cmd + 12, &dcf_khz,    4);
+    memcpy(cmd + 16, &dcf_ds_khz, 4);
+    return dmub_send_cmd(ib, cmd);
+}
+
+static void program_dchubbub_watermarks(const uint32_t wm_vals[9]) {
+    for (uint32_t set = 0; set < 4; set++) {
+        uint32_t base = REG_WM_A_BASE + set * 9u;
+        for (uint32_t i = 0; i < 9; i++) wr(base + i, wm_vals[i]);
+    }
+    uint32_t wmc = (rd(REG_WM_CHANGE_CNTL) & ~0x00000103u);
+    wr(REG_WM_CHANGE_CNTL, wmc);
+    wr(REG_WM_CHANGE_CNTL, wmc | 0x00000100u);
+    usleep(100);
+    wr(REG_WM_CHANGE_CNTL, wmc);
 }
 
 // DMUB DIG1_TRANSMITTER_CONTROL v1.7 for eDP0 (UNIPHY_A, phyid=0, HPD1, connobj_id=0x14)
@@ -904,9 +944,11 @@ static bool otg0_lock(void) {
 }
 static void otg0_unlock(void) { wr(REG_OTG0_MASTER_UPDATE_LOCK, 0u); }
 
-static void apply_hubp0_regs_locked(const dml_reg_w_t *regs, size_t n, uint32_t hubp_cntl_val) {
-    bool locked = otg0_lock();
+static void apply_hubp0_regs_locked(const dml_reg_w_t *regs, size_t n, uint32_t hubp_cntl_val,
+                                    int det0_segs) {
     wait_mask(REG_OTG0_STATUS, 0x2u, 0x2u, 10, 3000);
+    bool locked = otg0_lock();
+    if (det0_segs > 0) upd(REG_DET0_CTRL, 0x7u, (uint32_t)det0_segs & 0x7u);
     upd(REG_HUBP0_DCHUBP_CNTL, 0x000015f0u, hubp_cntl_val & 0x000015f0u);
     for (size_t i = 0; i < n; i++) wr(regs[i].reg, regs[i].val);
     if (locked) otg0_unlock();
@@ -916,6 +958,10 @@ static void apply_hubp0_regs_locked(const dml_reg_w_t *regs, size_t n, uint32_t 
 static const uint32_t kSnapRegs[] = {
     REG_DENTIST_DISPCLK_CNTL, REG_OTG_PIXEL_RATE_DIV, REG_OTG0_PIXEL_RATE_CNTL,
     REG_DP_DTO0_PHASE, REG_DP_DTO0_MODULO, REG_DPPCLK0_DTO_PARAM, REG_DPPCLK_DTO_CTRL,
+    REG_COMPBUF_CTRL, REG_DET0_CTRL, REG_COMPBUF_RESV_SPACE, REG_DCHUBBUB_DBG_CTL0,
+    REG_WM_A_BASE + 0, REG_WM_A_BASE + 1, REG_WM_A_BASE + 2, REG_WM_A_BASE + 3,
+    REG_WM_A_BASE + 4, REG_WM_A_BASE + 5, REG_WM_A_BASE + 6, REG_WM_A_BASE + 7,
+    REG_WM_A_BASE + 8, REG_WM_CHANGE_CNTL,
     REG_VTG0_CONTROL, REG_HUBP0_DCHUBP_CNTL,
     0x03ab6, 0x03ae9, 0x03ab1, 0x03ab2, 0x03b04, 0x03b05, 0x03b06, 0x03b07, 0x03b1d,
     0x03b0b, 0x03b12, 0x03b13, 0x03b16, 0x03b17, 0x03b1b, 0x03b0c, 0x03b14, 0x03b15,
@@ -946,6 +992,15 @@ static void snap_fill_gop_defaults(snap_t *s) {
     memset(s, 0, sizeof(*s));
     s->zc_was = 0;
     snap_set(s, REG_DP_DTO0_MODULO, 600000000u);
+    snap_set(s, REG_COMPBUF_CTRL,   0x00040202u);
+    snap_set(s, REG_DET0_CTRL,      0x00000303u);
+    snap_set(s, REG_COMPBUF_RESV_SPACE, 0x00000000u);
+    snap_set(s, REG_DCHUBBUB_DBG_CTL0,  0x117faa1fu);
+    snap_set(s, REG_WM_A_BASE + 0,  0x0000009cu);
+    snap_set(s, REG_WM_A_BASE + 2,  0x0000019bu);
+    snap_set(s, REG_WM_A_BASE + 4,  0x00000153u);
+    snap_set(s, REG_WM_A_BASE + 6,  0x0000069cu);
+    snap_set(s, REG_WM_CHANGE_CNTL, 0x00000010u);
     snap_set(s, REG_OTG0_VSTARTUP_PARAM, 0x0000000du);
     snap_set(s, REG_OTG0_VUPDATE_PARAM,  0x01400328u);
     snap_set(s, REG_OTG0_VREADY_PARAM,   0x0000012cu);
@@ -1030,20 +1085,41 @@ static int rollback_to_60hz(const dmub_inbox_t *ib, const snap_t *s, bool manage
     }
     dp0_unblank_video(PCLK_60_HZ, ls_khz, false);
 
-    bool locked = otg0_lock();
+    // Shrink COMPBUF first before restoring DET0 so total CRB segments never exceed 28
+    wr(REG_COMPBUF_RESV_SPACE, snap_get(s, REG_COMPBUF_RESV_SPACE));
+    upd(REG_DCHUBBUB_DBG_CTL0, 0x01ff0000u, snap_get(s, REG_DCHUBBUB_DBG_CTL0) & 0x01ff0000u);
+    uint32_t comp_old = snap_get(s, REG_COMPBUF_CTRL) & 0x1fu;
+    if (comp_old == 0 || comp_old > 28) comp_old = 2u;
+    upd(REG_COMPBUF_CTRL, 0x1fu, comp_old);
+    wait_mask(REG_COMPBUF_CTRL, 0x1f00u, comp_old << 8, 1000, 40);
+
+    uint32_t det0_old = snap_get(s, REG_DET0_CTRL) & 0x7u;
+    if (det0_old == 0 || det0_old > 7) det0_old = 3u;
     wait_mask(REG_OTG0_STATUS, 0x2u, 0x2u, 10, 3000);
+    bool locked = otg0_lock();
+    upd(REG_DET0_CTRL, 0x7u, det0_old);
     upd(REG_HUBP0_DCHUBP_CNTL, 0x000015f0u, snap_get(s, REG_HUBP0_DCHUBP_CNTL) & 0x000015f0u);
     for (size_t i = 0; i < sizeof(kEdp120HubpRegs) / sizeof(kEdp120HubpRegs[0]); i++) {
         wr(kEdp120HubpRegs[i].reg, snap_get(s, kEdp120HubpRegs[i].reg));
     }
     if (locked) otg0_unlock();
+    wait_mask(REG_DET0_CTRL, 0x700u, det0_old << 8, 1000, 40);
     dpg0_unblank(PANEL_HA, PANEL_VA);
+
+    uint32_t wm_old[9];
+    for (uint32_t i = 0; i < 9; i++) wm_old[i] = snap_get(s, REG_WM_A_BASE + i);
+    if (wm_old[0] == 0) wm_old[0] = 0x9cu;
+    program_dchubbub_watermarks(wm_old);
 
     wr(REG_DPPCLK0_DTO_PARAM, snap_get(s, REG_DPPCLK0_DTO_PARAM));
     upd(REG_DPPCLK_DTO_CTRL, 0x1u, snap_get(s, REG_DPPCLK_DTO_CTRL) & 0x1u);
     uint32_t out_mhz = 0;
+    smu_send(SMU_MSG_SET_HARD_MIN_DCFCLK, 200, &out_mhz);
+    smu_send(SMU_MSG_SET_MIN_DS_DCFCLK,   100, &out_mhz);
     smu_send(SMU_MSG_SET_DISPCLK, 437, &out_mhz);
     smu_send(SMU_MSG_SET_DPPCLK,  437, &out_mhz);
+    smu_send(SMU_MSG_ALLOW_ZSTATES, 1, &out_mhz);
+    dmub_notify_clocks(ib, 437000u, 437000u, 200000u, 100000u);
     dio_fifo_resync();
     restore_backlight(s);
     clear_pipe0_sticky_underflow();
@@ -1071,7 +1147,7 @@ static int perform_switch_to_120hz(const dmub_inbox_t *ib, snap_t *snap, uint8_t
         usleep(60000);
     }
 
-    uint32_t disp_mhz = 0, dpp_mhz = 0;
+    uint32_t disp_mhz = 0, dpp_mhz = 0, dcf_mhz = 0, ds_mhz = 0, z_out = 0;
     uint32_t r_disp = smu_send(SMU_MSG_SET_DISPCLK, 800, &disp_mhz);
     uint32_t r_dpp  = smu_send(SMU_MSG_SET_DPPCLK,  800, &dpp_mhz);
     if (r_disp != SMU_OK || r_dpp != SMU_OK || disp_mhz < 796 || dpp_mhz < 788) {
@@ -1080,7 +1156,24 @@ static int perform_switch_to_120hz(const dmub_inbox_t *ib, snap_t *snap, uint8_t
         if (manage_zc && snap->zc_was) set_sysctl_int("debug.phxfb_zerocopy", 1);
         return -3;
     }
+    // Linux dcn314_clk_mgr: disallow Z-states (Z8 exit = 390-601us) & raise DCFCLK floor before 120Hz scanout
+    smu_send(SMU_MSG_ALLOW_ZSTATES, 0, &z_out);
+    uint32_t r_dcf = smu_send(SMU_MSG_SET_HARD_MIN_DCFCLK, 400, &dcf_mhz);
+    uint32_t r_ds  = smu_send(SMU_MSG_SET_MIN_DS_DCFCLK,   200, &ds_mhz);
+    uint32_t dcf_khz = (r_dcf == SMU_OK && dcf_mhz >= 200) ? (dcf_mhz * 1000u) : 400000u;
+    uint32_t ds_khz  = (r_ds  == SMU_OK && ds_mhz  >= 100) ? (ds_mhz  * 1000u) : 200000u;
+    dmub_notify_clocks(ib, disp_mhz * 1000u, dpp_mhz * 1000u, dcf_khz, ds_khz);
     upd(REG_DPPCLK_DTO_CTRL, 0x1u, 0u); // Pipe 0 runs at full 800 MHz DPPCLK
+
+    // Program DCHUBBUB Watermarks Sets A..D (120Hz + LPDDR5X + GPUVM) before high-bandwidth scanout;
+    // preserve UEFI GOP's conservative DRAM_CHG threshold if higher than DML minimum.
+    uint32_t dram_wm = snap_get(snap, REG_WM_A_BASE + 6);
+    if (dram_wm < EDP120_WM_DRAM_CHG_MIN || dram_wm > 0xffffu) dram_wm = EDP120_WM_DRAM_CHG_MIN;
+    const uint32_t wm_120[9] = {
+        EDP120_WM_URG, EDP120_WM_TRIP, EDP120_WM_SR_ENT, EDP120_WM_SR_ENT_Z8,
+        EDP120_WM_SR_EXT, EDP120_WM_SR_EXT_Z8, dram_wm, EDP120_WM_FRAC_NOM, EDP120_WM_FRAC_FLIP,
+    };
+    program_dchubbub_watermarks(wm_120);
 
     dp0_blank_and_disable_tx(ib);
     otg0_down();
@@ -1110,10 +1203,35 @@ static int perform_switch_to_120hz(const dmub_inbox_t *ib, snap_t *snap, uint8_t
     }
 
     dp0_unblank_video(PCLK_120_HZ, 810000, two_pix);
+
+    // Initialize DCN 3.1.4 CRB limits (dcn31_init_crb) & safely allocate DET0=384KB + COMPBUF=1024KB
+    wr(REG_COMPBUF_RESV_SPACE, (64u << 16) | 256u);
+    upd(REG_DCHUBBUB_DBG_CTL0, 0x01ff0000u, 0x17fu << 16);
+    uint32_t other_dets = ((rd(REG_DET1_CTRL) >> 8) & 7u) +
+                          ((rd(REG_DET2_CTRL) >> 8) & 7u) +
+                          ((rd(REG_DET3_CTRL) >> 8) & 7u);
+    uint32_t comp_cur = (rd(REG_COMPBUF_CTRL) >> 8) & 0x1fu;
+    if (EDP120_DET0_SEGS + other_dets + comp_cur > 28u) {
+        uint32_t safe_comp = (28u > EDP120_DET0_SEGS + other_dets) ? (28u - EDP120_DET0_SEGS - other_dets) : 2u;
+        upd(REG_COMPBUF_CTRL, 0x1fu, safe_comp);
+        wait_mask(REG_COMPBUF_CTRL, 0x1f00u, safe_comp << 8, 1000, 40);
+    }
+
     uint32_t hubp_cntl = snap_get(snap, REG_HUBP0_DCHUBP_CNTL);
     hubp_cntl &= ~0x000015f0u;
     hubp_cntl |= ((EDP120_VREADY_AFTER_VS & 1u) << 8) | ((EDP120_UNBOUNDED_REQ & 1u) << 10);
-    apply_hubp0_regs_locked(kEdp120HubpRegs, sizeof(kEdp120HubpRegs) / sizeof(kEdp120HubpRegs[0]), hubp_cntl);
+    apply_hubp0_regs_locked(kEdp120HubpRegs, sizeof(kEdp120HubpRegs) / sizeof(kEdp120HubpRegs[0]),
+                            hubp_cntl, (int)EDP120_DET0_SEGS);
+    bool det_ok = wait_mask(REG_DET0_CTRL, 0x700u, EDP120_DET0_SEGS << 8, 1000, 40);
+    if (det_ok && !((rd(REG_HUBP0_DCHUBP_CNTL) >> 11) & 1u) && !((rd(REG_COMPBUF_CTRL) >> 31) & 1u)) {
+        uint32_t det0_cur = (rd(REG_DET0_CTRL) >> 8) & 7u;
+        uint32_t comp_tgt = EDP120_COMPBUF_SEGS;
+        if (det0_cur + other_dets + comp_tgt > 28u) comp_tgt = 28u - det0_cur - other_dets;
+        if (comp_tgt > ((rd(REG_COMPBUF_CTRL) >> 8) & 0x1fu)) {
+            upd(REG_COMPBUF_CTRL, 0x1fu, comp_tgt);
+            wait_mask(REG_COMPBUF_CTRL, 0x1f00u, comp_tgt << 8, 1000, 40);
+        }
+    }
     usleep(12000);
     dpg0_unblank(PANEL_HA, PANEL_VA);
     restore_backlight(snap);
@@ -1123,24 +1241,29 @@ static int perform_switch_to_120hz(const dmub_inbox_t *ib, snap_t *snap, uint8_t
     usleep(250000);
 
     double live_hz0 = measure_otg_hz(REG_OTG0_FRAME_COUNT, 300);
-    uint32_t ufl0 = (rd(REG_HUBP0_DCHUBP_CNTL) >> 28) & 7u;
+    uint32_t h0_cntl   = rd(REG_HUBP0_DCHUBP_CNTL);
+    uint32_t ufl0      = (h0_cntl >> 28) & 7u;
+    uint32_t seg_err0  = (h0_cntl >> 11) & 1u;
+    uint32_t cfg_err   = (rd(REG_COMPBUF_CTRL) >> 31) & 1u;
     uint32_t optc_ufl0 = (rd(REG_ODM0_GLOBAL_CTRL) >> 10) & 1u;
-    uint32_t vid_ctl = rd(REG_DP0_VID_STREAM_CNTL);
+    uint32_t vid_ctl   = rd(REG_DP0_VID_STREAM_CNTL);
     uint8_t dp_st[6] = {0};
     bool dp_ok = (dpcd_rd(0x0202, dp_st, 6) == 0 && dp_st[0] == 0x77 && dp_st[1] == 0x77 && (dp_st[2] & 1u));
 
     if (live_hz0 < 115.0 || live_hz0 > 125.0 || ufl0 != 0 || optc_ufl0 != 0 ||
-        (vid_ctl & 0x10001u) != 0x10001u || !dp_ok) {
-        say("edp0-120hz: post-switch health check FAILED (hz=%.2f ufl=%u optc_ufl=%u vid=0x%08x dpcd=%02x %02x %02x); rolling back",
-            live_hz0, ufl0, optc_ufl0, vid_ctl, dp_st[0], dp_st[1], dp_st[2]);
+        seg_err0 != 0 || cfg_err != 0 || (vid_ctl & 0x10001u) != 0x10001u || !dp_ok) {
+        say("edp0-120hz: post-switch health check FAILED (hz=%.2f ufl=%u optc_ufl=%u seg_err=%u cfg_err=%u vid=0x%08x dpcd=%02x %02x %02x); rolling back",
+            live_hz0, ufl0, optc_ufl0, seg_err0, cfg_err, vid_ctl, dp_st[0], dp_st[1], dp_st[2]);
         rollback_to_60hz(ib, snap, manage_zc);
         return -6;
     }
 
     *two_pix_out = two_pix;
     *live_hz_out = live_hz0;
-    say("edp0-120hz: OK 3072x1920 @ %.2f Hz (DISPCLK=%u DPPCLK=%u MHz, HBR3 ILR[%u], UFL0=0, OPTC0=0, DPCD=%02x %02x %02x)",
-        live_hz0, disp_mhz, dpp_mhz, ilr_idx, dp_st[0], dp_st[1], dp_st[2]);
+    say("edp0-120hz: OK 3072x1920 @ %.2f Hz (DISP=%u DPP=%u DCF=%u MHz, DET0=%uKB COMPBUF=%uKB, HBR3 ILR[%u], UFL0=0, OPTC0=0, DPCD=%02x %02x %02x)",
+        live_hz0, disp_mhz, dpp_mhz, dcf_khz / 1000u,
+        ((rd(REG_DET0_CTRL) >> 8) & 7u) * 64u, ((rd(REG_COMPBUF_CTRL) >> 8) & 0x1fu) * 64u,
+        ilr_idx, dp_st[0], dp_st[1], dp_st[2]);
     return 0;
 }
 
@@ -1192,6 +1315,10 @@ static int cmd_status(void) {
     printf("OTG1: %s %.2f Hz (HUBP1_UFL=%u)\n", otg1_on ? "ON" : "OFF", hz1, ufl1);
     printf("DPCD: 0x202..0x204=%02x %02x %02x | ILR(0x115)=0x%02x | DENTIST=0x%08x (rdiv=0x%02x)\n",
            st[0], st[1], st[2], ilr, dent, (dent >> 8) & 0x7fu);
+    printf("CRB/WM: DET0=%uKB COMPBUF=%uKB WM_URG=0x%x WM_DRAM=0x%x PREF=0x%08x FLIP0=0x%08x SEG_ERR=%u\n",
+           ((rd(REG_DET0_CTRL) >> 8) & 7u) * 64u, ((rd(REG_COMPBUF_CTRL) >> 8) & 0x1fu) * 64u,
+           rd(REG_WM_A_BASE + 0), rd(REG_WM_A_BASE + 6), rd(0x03b08), rd(0x03b0f),
+           (rd(REG_HUBP0_DCHUBP_CNTL) >> 11) & 1u);
     printf("KEXT: phxfb_reprobe=%d mHz | phxfb_drr=%d | phxfb_zerocopy=%d | phxfb_zc_async=%d\n",
            fb_mhz, drr, zc, zca);
     return 0;

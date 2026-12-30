@@ -1,9 +1,9 @@
 #!/bin/bash
 # ThinkBook 14+ 2025 Ryzen Edition (21VR) — macOS Tahoe 26.7.4 One-Command Post-Install GPU Stack
-# Baseline: ExitBS-51 (ExitBS-46 PhxBringup + ExitBS-51 PhxAccel native built-in 3072x1920@120Hz + 120/60Hz DRR
-#           + CVDisplayLink crystal-lock + DCN OTG hardware scanline PLL + 64MB shared pool
-#           + ExitBS-49 Dawn/Electron deadlock fix, universal app-profiles & 3K zero-thrash surface-keep
-#           + VCN zero-fragmentation heap relief + selectable macOS memory & 4K static wallpaper optimizer)
+# Baseline: ExitBS-52 (ExitBS-46 PhxBringup + ExitBS-51/52 PhxAccel & edp0-120hz native built-in 3072x1920@120Hz
+#           zero-underflow GPUVM/DCHUBBUB/DCFCLK + 120/60Hz DRR + CVDisplayLink crystal-lock + DCN OTG scanline PLL
+#           + ExitBS-52 NVMTLDriver XNU memory-pressure elasticity, self-quiescing idle reaper & APU res2-off
+#           + ExitBS-49 Dawn/Electron deadlock fix, universal app-profiles & VCN zero-fragmentation heap relief)
 #
 # Usage:
 #   sudo bash post-install/install-macos-gpu-stack.sh
@@ -13,7 +13,7 @@
 # Offline directory (optional --dir) may contain:
 #   - nullarc-v0.7.0-macos26-x86_64.tar.gz (or nullarc-v0.7.0.tar.gz)
 #   - nullarc-v0.14.0-macos26-x86_64.tar.gz
-#   - ThinkBook-14p-2025-ExitBS51-Overlay-v1.5.0.tar.gz
+#   - ThinkBook-14p-2025-ExitBS52-Overlay-v1.6.0.tar.gz
 # Any missing package is downloaded automatically from official GitHub Releases and SHA-256 verified.
 
 set -euo pipefail
@@ -51,8 +51,8 @@ done
 URL_V07="https://github.com/AgnoyZ/nullarc/releases/download/v0.7.0/nullarc-v0.7.0-macos26-x86_64.tar.gz"
 URL_V14="https://github.com/AgnoyZ/nullarc/releases/download/v0.14.0/nullarc-v0.14.0-macos26-x86_64.tar.gz"
 SHA_V14="0c3578ad869c838ffc6f49b6e77824550783b955d7a770e2763cf6a1ba42c012"
-URL_OVERLAY="https://github.com/lcy0828/ThinkBook-14p-2025-Ryzen-Hackintosh-EFI/releases/download/v1.5.0-exitbs51/ThinkBook-14p-2025-ExitBS51-Overlay-v1.5.0.tar.gz"
-SHA_OVERLAY="c264fde5d81dab0ba46cdd3c12e5bbada1921a12affe96b1b17fa84fd2302639"
+URL_OVERLAY="https://github.com/lcy0828/ThinkBook-14p-2025-Ryzen-Hackintosh-EFI/releases/download/v1.6.0-exitbs52/ThinkBook-14p-2025-ExitBS52-Overlay-v1.6.0.tar.gz"
+SHA_OVERLAY="199c0c25c20a9b530189608968ed0e7a70bc9b529de1db794a0381a0fceea42a"
 
 CACHE_DIR="${LOCAL_DIR:-/tmp/thinkbook-21vr-dl-cache}"
 mkdir -p "$CACHE_DIR"
@@ -91,7 +91,7 @@ fetch_pkg() {
 }
 
 echo "=================================================================="
-echo " ThinkBook 14+ 2025 (21VR) — ExitBS-51 Radeon 780M Dual-120Hz Stack"
+echo " ThinkBook 14+ 2025 (21VR) — ExitBS-52 Radeon 780M Dual-120Hz Stack"
 echo "=================================================================="
 
 echo "== [1/8] 检查 macOS Tahoe、SIP (0x803) 与 PhxBringup.kext..."
@@ -114,12 +114,12 @@ cleanup() { rm -rf "$STAGE"; }
 trap cleanup EXIT
 mkdir -p "$STAGE"
 
-echo "== [2/8] 获取并校验 NullArc v0.7.0 / v0.14.0 与 ExitBS-51 定制覆盖包..."
+echo "== [2/8] 获取并校验 NullArc v0.7.0 / v0.14.0 与 ExitBS-52 定制覆盖包..."
 fetch_pkg "nullarc-v0.7.0-macos26-x86_64.tar.gz" "$URL_V07" "" "nullarc-v0.7.0.tar.gz"
 TGZ07="$FETCHED_PATH"
 fetch_pkg "nullarc-v0.14.0-macos26-x86_64.tar.gz" "$URL_V14" "$SHA_V14"
 TGZ14="$FETCHED_PATH"
-fetch_pkg "ThinkBook-14p-2025-ExitBS51-Overlay-v1.5.0.tar.gz" "$URL_OVERLAY" "$SHA_OVERLAY"
+fetch_pkg "ThinkBook-14p-2025-ExitBS52-Overlay-v1.6.0.tar.gz" "$URL_OVERLAY" "$SHA_OVERLAY"
 TGZ_OV="$FETCHED_PATH"
 
 tar -C "$STAGE" -xzf "$TGZ07"
@@ -196,7 +196,7 @@ touch "$G/phxvsync-on"
 rm -f "$G/phxboot-off" "$G/phxzc-off" "$G/phxzcasync-off" "$G/phxedp120-off" "$G/phxdrr-off" "$G/m2-boot-fail" /var/db/phxboot.pending
 chown -R root:wheel "$G"
 
-echo "== [4/8] 在 APFS 临时区组装并签发 ExitBS-51 (v0.14.0 + 4GB VRAM + PR#283 VCN + Dawn/Electron 防死锁) 用户态组件..."
+echo "== [4/8] 在 APFS 临时区组装并签发 ExitBS-52 (XNU 内存压力弹性 + 闲置锁页自休眠回收 + Dawn 防死锁) 用户态组件..."
 STAGE_PG="$STAGE/PhxGPU"
 STAGE_DRV="$STAGE_PG/NVMTLDriver.bundle"
 STAGE_NVMTL="$STAGE_PG/nvmtl"
@@ -237,7 +237,7 @@ codesign --force --sign - "$STAGE_DRV" >/dev/null 2>&1
 codesign --verify --strict "$STAGE_DRV"
 codesign --verify --strict "$STAGE_NVMTL/libnullarc_air_nir.dylib"
 codesign --verify --deep --strict "$STAGE_VCN"
-echo "  ✓ ExitBS-51 用户态组件签发与验签通过"
+echo "  ✓ ExitBS-52 用户态组件签发与验签通过"
 
 echo "== [5/8] 安装定制 PhxAccel.kext (ExitBS-51) + NMTrustList.kext 并构建校验 AuxKC..."
 rm -rf /Library/Extensions/PhxAccel.kext /Library/Extensions/NMTrustList.kext
@@ -358,10 +358,12 @@ done
 if [ -f "$H/.nvmtl.new/nvrm610.conf" ]; then
   sed -i '' 's|^NVMTL_ALLOW_NN=.*|NVMTL_ALLOW_NN=Preview,qlmanage,QuickLookUIService,Lark Helper,Feishu,WeChat|' "$H/.nvmtl.new/nvrm610.conf"
   grep -q '^NVMTL_RP_LIGHT=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_RP_LIGHT=1\n' >> "$H/.nvmtl.new/nvrm610.conf"
-  grep -q '^NVMTL_SURF_KEEP_MAX_BYTES=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_SURF_KEEP_MAX_BYTES=268435456\nNVMTL_SURF_KEEP_MAX_ENTRIES=64\nNVMTL_SURF_KEEP_GRACE_MS=2000\n' >> "$H/.nvmtl.new/nvrm610.conf"
-  sed -i '' 's|^NVMTL_SURF_KEEP_MAX_BYTES=.*|NVMTL_SURF_KEEP_MAX_BYTES=268435456|; s|^NVMTL_SURF_KEEP_MAX_ENTRIES=.*|NVMTL_SURF_KEEP_MAX_ENTRIES=64|; s|^NVMTL_SURF_KEEP_GRACE_MS=.*|NVMTL_SURF_KEEP_GRACE_MS=2000|' "$H/.nvmtl.new/nvrm610.conf"
-  grep -q '^NVMTL_SURF_KEEP_WS_GRACE_MS=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_SURF_KEEP_WS_GRACE_MS=10000\nNVMTL_SURF_KEEP_WS_MAX_ENTRIES=128\nNVMTL_SURF_KEEP_WS_MAX_MB=512\n' >> "$H/.nvmtl.new/nvrm610.conf"
-  sed -i '' 's|^NVMTL_SURF_KEEP_WS_GRACE_MS=.*|NVMTL_SURF_KEEP_WS_GRACE_MS=10000|; s|^NVMTL_SURF_KEEP_WS_MAX_ENTRIES=.*|NVMTL_SURF_KEEP_WS_MAX_ENTRIES=128|; s|^NVMTL_SURF_KEEP_WS_MAX_MB=.*|NVMTL_SURF_KEEP_WS_MAX_MB=512|' "$H/.nvmtl.new/nvrm610.conf"
+  grep -q '^NVMTL_NO_RES2=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_NO_RES2=1\n' >> "$H/.nvmtl.new/nvrm610.conf"
+  sed -i '' 's|^NVMTL_NO_RES2=.*|NVMTL_NO_RES2=1|' "$H/.nvmtl.new/nvrm610.conf"
+  grep -q '^NVMTL_SURF_KEEP_MAX_BYTES=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_SURF_KEEP_MAX_BYTES=201326592\nNVMTL_SURF_KEEP_MAX_ENTRIES=64\nNVMTL_SURF_KEEP_GRACE_MS=1500\n' >> "$H/.nvmtl.new/nvrm610.conf"
+  sed -i '' 's|^NVMTL_SURF_KEEP_MAX_BYTES=.*|NVMTL_SURF_KEEP_MAX_BYTES=201326592|; s|^NVMTL_SURF_KEEP_MAX_ENTRIES=.*|NVMTL_SURF_KEEP_MAX_ENTRIES=64|; s|^NVMTL_SURF_KEEP_GRACE_MS=.*|NVMTL_SURF_KEEP_GRACE_MS=1500|' "$H/.nvmtl.new/nvrm610.conf"
+  grep -q '^NVMTL_SURF_KEEP_WS_GRACE_MS=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_SURF_KEEP_WS_GRACE_MS=3000\nNVMTL_SURF_KEEP_WS_MAX_ENTRIES=128\nNVMTL_SURF_KEEP_WS_MAX_MB=384\n' >> "$H/.nvmtl.new/nvrm610.conf"
+  sed -i '' 's|^NVMTL_SURF_KEEP_WS_GRACE_MS=.*|NVMTL_SURF_KEEP_WS_GRACE_MS=3000|; s|^NVMTL_SURF_KEEP_WS_MAX_ENTRIES=.*|NVMTL_SURF_KEEP_WS_MAX_ENTRIES=128|; s|^NVMTL_SURF_KEEP_WS_MAX_MB=.*|NVMTL_SURF_KEEP_WS_MAX_MB=384|' "$H/.nvmtl.new/nvrm610.conf"
   grep -q '^NVMTL_WS_TEX_POOL=' "$H/.nvmtl.new/nvrm610.conf" || printf 'NVMTL_WS_TEX_POOL=1\n' >> "$H/.nvmtl.new/nvrm610.conf"
 fi
 cat > "$H/.nvmtl.new/app-profiles.conf" <<'EOF'
@@ -543,11 +545,11 @@ fi
 
 echo ""
 echo "=================================================================="
-echo "成功! ThinkBook 14+ 2025 (21VR) ExitBS-51 全套双屏 120Hz 核显加速环境已部署完成!"
-echo "  - 内屏原生 3072×1920 @ 120.00 Hz (4×HBR3 8.10 Gbps, 10bpc, 单管道 800 MHz DISPCLK/DPPCLK) + 120/60 Hz 原生 DRR 刷新率切换"
+echo "成功! ThinkBook 14+ 2025 (21VR) ExitBS-52 全套双屏 120Hz 核显加速与内存弹性环境已部署完成!"
+echo "  - 内屏原生 3072×1920 @ 120.00 Hz (4×HBR3, GPUVM 预取 + DET0 384KB/COMPBUF 1MB + DCFCLK 400MHz 零黑线/零欠载) + 120/60 Hz 原生 DRR"
 echo "  - Radeon 780M Metal 3 + 4565 MiB DEVICE_LOCAL VRAM + 2282 MiB GTT (8192 UMA 槽位 / CLFLUSHOPT / 合成器 VMID 锁定)"
 echo "  - PhxAccel 64MB 共享物理池 (省 ~960MB 联动内存) + DCN 3.1.4 硬件扫描线 PLL 锁相 + CVDisplayLink 120.00Hz 晶振硬锁"
-echo "  - NVMTLDriver 回调队列防重入 + 全应用通用异步 (app * relaxed) + WS 512MB / App 256MB 3K 零抖动按需缓存"
+echo "  - NVMTLDriver XNU 内存压力瞬时响应 (WARN/CRITICAL) + 自休眠闲置锁页/GTT 死缓冲自动归零 + 核显零反向换页 (NVMTL_NO_RES2=1)"
 echo "  - VCN 4.0.2 硬编解零碎片自动回收 + 全系浏览器 & Electron/Dawn 应用 (Antigravity/VS Code/Chrome) 满血稳定硬加速"
 echo "请重启 macOS 享受完整双屏 120 Hz 满血体验！"
 echo "如遇黑屏需回退固件帧缓冲: touch /Users/Shared/gpu/phxboot-off | 仅退回内屏 60Hz: touch /Users/Shared/gpu/phxedp120-off"
