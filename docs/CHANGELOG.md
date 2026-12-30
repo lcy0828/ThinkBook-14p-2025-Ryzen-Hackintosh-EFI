@@ -1,5 +1,14 @@
 # 更新日志与里程碑（Changelog）
 
+## `v1.6.1-exitbs53` (2026-12-30) — 根治 Dock 跨屏切换 `WindowServer` `SIGSEGV` 黑屏退回锁屏 Bug + 保留按需 `0 MB` 本地崩溃堆栈服务
+
+本版本彻底修复了双屏（内置屏 ↔ 外接屏）来回切换 Dock 栏时，在过渡动画结束瞬间（`TerminateWindow`）偶发触发 `WindowServer` `SIGSEGV` 黑屏踢回登录界面的底层并发竞态：
+
+- **Metal 3 用户态驱动 `NVMTLDriver` (`859A7063-BDCA-3064-A451-CC1CD75FEE45`, `ExitBS-53`)**
+  1. **私有零内存开销 Mach VM 页表别名保活（`mach_vm_remap(..., copy=FALSE)`）**：Dock 跨屏过渡图层携带约 `15.87 MB` 的跨进程只读 `CA::Render::Shmem` 共享内存；当 `TerminateWindow` 在 `CA::Render::Server` 线程调用 `CA::Render::Shmem::~Shmem() -> mach_vm_deallocate` 解除原虚拟地址映射时，后台 `nvmtl.execution` 线程若正在执行 `nvmtl_buffer_sync_in` 读取原客户端指针即会触发 `EXC_BAD_ACCESS (SIGSEGV)`。`ExitBS-53` 在 `newBufferWithBytesNoCopy:` 中为客户端页建立 `NVMTLBuffer` 独占虚拟地址别名（`_hostSyncPtr`，共享同一底层 `vm_object` 物理页，**0 字节额外物理内存开销**、实时可见共享写更新），直至所有在途 GPU `MTLCommandBuffer` 执行完毕、`NVMTLBuffer -dealloc` 时才安全解除映射，同时继承 `vm_prot_t` 严禁向只读 `Shmem` 写回，并以内核态 `mach_vm_read_overwrite` 作为跨区安全兜底；
+  2. **修正 `nvmtlAdvancePart` `Scheduled` 状态发布时序**：确保 `nvmtl_buffer_sync_in` 严格在 `[self nvmtlMarkScheduled]` 之前完成（与 `nvmtlSubmitAhead` 对齐），杜绝在主机拷贝完成前过早触发 `addScheduledHandler:`；
+- **后台内存精简脚本升级 (`post-install/optimize-macos-memory.sh`)**：将按需唤醒、平时 `0 MB` 常驻的本地 `.ips` 崩溃堆栈记录服务（`com.apple.ReportCrash` / `ReportCrash.Root` / `osanalyticshelper`）移入保留白名单，兼顾极致省内存与完整本地排障能力。
+
 ## `v1.6.0-exitbs52` (2026-12-30) — 内屏 120 Hz 顶部黑线 (`OPTC0_UNDERFLOW`) 硬件根治 + NullArc Metal 3 内存弹性架构升级
 
 本版本同时解决了双屏 120 Hz 高带宽零拷贝下的**内屏顶部偶发黑线（`OPTC0_UNDERFLOW`）**与核显驱动长期缺乏 **macOS XNU 系统内存压力联动 & 后台进程闲置锁页自动释放** 两大底层架构痛点：

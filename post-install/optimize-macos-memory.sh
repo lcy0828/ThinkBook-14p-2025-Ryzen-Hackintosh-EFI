@@ -33,8 +33,9 @@ WALLPAPER_BAK="${STATE_DIR}/wallpaper-Index.plist.bak"
 WALLPAPER_META="${STATE_DIR}/static-wallpaper-path.txt"
 MODE_FILE="${STATE_DIR}/active-mode.txt"
 
-# 硬性安全红线：绝不允许触碰的核心桌面/网络/音频/连续互通服务
-NEVER_DISABLE_REGEX='^(com\.apple\.(contactsd|donotdisturbd|usernoted|NotificationCenter|ControlCenter|AirPlayXPCHelper|cloudd|bird|sharingd|rapportd|bluetoothd|audio\.coreaudiod|WindowServer|biometrickitd|Spotlight|mds))$'
+# 硬性安全红线：绝不允许触碰的核心桌面/网络/音频/连续互通与按需崩溃堆栈落盘服务
+# (ReportCrash / ReportCrash.Root / osanalyticshelper 均为 EnablePressuredExit=true 按需唤醒，平时 0 MB 常驻，禁掉会导致排障无 .ips 堆栈)
+NEVER_DISABLE_REGEX='^(com\.apple\.(contactsd|donotdisturbd|usernoted|NotificationCenter|ControlCenter|AirPlayXPCHelper|cloudd|bird|sharingd|rapportd|bluetoothd|audio\.coreaudiod|WindowServer|biometrickitd|Spotlight|mds|ReportCrash|ReportCrash\.Root|osanalytics\.osanalyticshelper))$'
 
 # ---------------------------------------------------------------------------
 # 第一档 (--safe): 标准安全精简 —— 黑苹果零功能损失 (约省 450 ~ 650 MiB)
@@ -53,8 +54,7 @@ SAFE_USER_AGENTS=(
   "com.apple.geoanalyticsd"
   "com.apple.inputanalyticsd"
   "com.apple.parsec-fbf"
-  # 后台崩溃报告、诊断与反馈助手常驻代理
-  "com.apple.ReportCrash"
+  # 后台诊断上报与反馈助手代理 (保留按需 0MB 常驻的 com.apple.ReportCrash 本地 .ips 崩溃记录)
   "com.apple.DiagnosticsReporter"
   "com.apple.diagnostics_agent"
   "com.apple.diagnosticspushd"
@@ -63,17 +63,15 @@ SAFE_USER_AGENTS=(
 )
 
 SAFE_SYS_DAEMONS=(
-  # 系统级遥测与音频/Wi-Fi 分析上报
+  # 系统级遥测与音频/Wi-Fi 分析上报 (保留按需 0MB 常驻的 ReportCrash.Root 与 osanalyticshelper 本地崩溃写盘)
   "com.apple.analyticsd"
   "com.apple.audioanalyticsd"
   "com.apple.wifianalyticsd"
   "com.apple.ecosystemanalyticsd"
-  "com.apple.osanalytics.osanalyticshelper"
   # 系统级 Biome / Trial 实验守护 (注意: 绝不触碰 biometrickitd)
   "com.apple.biomed"
   "com.apple.triald.system"
-  # 系统级常驻崩溃与诊断服务
-  "com.apple.ReportCrash.Root"
+  # 系统级遥测诊断服务
   "com.apple.diagnosticservicesd"
   "com.apple.symptomsd-diag"
   "com.apple.InstallerDiagnostics.installerdiagd"
@@ -629,7 +627,7 @@ show_status() {
   echo ""
   echo "  代表性后台大户运行状态:"
   local p pid rss
-  for p in mediaanalysisd photoanalysisd duetexpertd BiomeAgent triald ReportCrash assistantd suggestd siriactionsd homed WallpaperAerialsExtension; do
+  for p in mediaanalysisd photoanalysisd duetexpertd BiomeAgent triald analyticsd assistantd suggestd siriactionsd homed WallpaperAerialsExtension; do
     pid="$(pgrep -x "$p" | head -n 1 || true)"
     if [ -n "$pid" ]; then
       rss="$(ps -o rss= -p "$pid" 2>/dev/null | awk '{printf "%.1f MiB", $1/1024}')"
