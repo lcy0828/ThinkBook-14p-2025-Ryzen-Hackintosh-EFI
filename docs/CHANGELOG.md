@@ -1,5 +1,15 @@
 # 更新日志与里程碑（Changelog）
 
+## `v1.6.2-exitbs54` (2026-12-30) — 修复双平面视频帧 (`NV12 / P010`) `IOSurface` 联动内存自锁泄漏 + `phxboot.sh` 90 秒开机观察窗正常关机防误杀
+
+本版本吸收并加固了原上游 `luuumi-dev/nullarc` 社区披露的两项边界缺陷（`#91` 与 `#92`）：
+
+- **Metal 3 用户态驱动 `NVMTLDriver` (`B4E48A0B-08AE-3414-9A88-08EFE2CFC141`, `ExitBS-54`)**
+  1. **打断多平面视频帧与多描述符变体 `IOSurface` 在 `SURF_KEEP` 中的引用计数自锁环**：VideoToolbox / 浏览器硬解播放 `NV12` (`420v`/`420f`) 或 `P010` (`x420`) 双平面视频时，同一 `IOSurfaceRef` 会在 `keep` 表中建立 `plane 0`（Y）与 `plane 1`（UV）两个根节点（各调用一次 `CFRetain`）；视频播放结束外部释放后 `CFGetRetainCount(_surf)` 恒为 `2`，导致旧版 `CFGetRetainCount(_surf) > 1` 判定两个平面互为“外部持有者”而永不进入过期淘汰或压力回收，直至顶满配额。现通过零堆分配 `nvmtl_surface_keep_internal_refs()` / `nvmtl_surface_keep_is_external()`（单平面死帧 `rc <= 1` 保持 `O(1)` 零扫描快路径；`rc > 1` 时精确比对 `keep` 表内 `_surfOwned` 持有数），同步覆盖 `nvmtl_surface_keep`、`nvmtl_surface_keep_sweep_device`（XNU 内存压力与闲置收割器）及 `nvmtl_surface_keep_reclaim_dead_shared` 三条回收路径。
+- **开机核显守护脚本加固 (`post-install/scripts/phxboot.sh`)**
+  1. **90 秒开机观察窗内正常关机/重启防误触 `phxboot-off`**：在创建 `/var/db/phxboot.pending` 前安装 `TERM / INT / HUP` 信号处理器，并将观察窗内轮询睡眠改为可被 `SIGTERM` 毫秒级唤醒的 `boot_sleep`；用户在开机 90 秒内正常点击重启/关机时，`launchd` 发送的 `SIGTERM` 会自动清理当次 `phxboot.pending`，且若 `M2` 已健康出帧（`nvaccel_iop_ok > 0`、零 `WindowServer` 崩溃、零零拷贝缺页）则自动续签单次消费型 NVRAM `phxfb-boot=1`；真实 GPU/内核死机或强制长按电源断电不会投递 `SIGTERM`，`100%` 保留硬件级防黑屏安全开关；
+  2. **支持 `pending-PhxGPU` 开机早阶原子切换**：允许在线热预装新版 `NVMTLDriver.bundle`，于下次开机 `AuxKC` 白名单生效后、`WindowServer` 打开显卡前自动完成双路 `renamex_np(RENAME_SWAP)` 原子切换。
+
 ## `v1.6.1-exitbs53` (2026-12-30) — 根治 Dock 跨屏切换 `WindowServer` `SIGSEGV` 黑屏退回锁屏 Bug + 保留按需 `0 MB` 本地崩溃堆栈服务
 
 本版本彻底修复了双屏（内置屏 ↔ 外接屏）来回切换 Dock 栏时，在过渡动画结束瞬间（`TerminateWindow`）偶发触发 `WindowServer` `SIGSEGV` 黑屏踢回登录界面的底层并发竞态：
