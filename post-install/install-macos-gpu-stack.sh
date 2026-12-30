@@ -195,6 +195,7 @@ fi
 chmod 644 "$G/nvmtl-deny-extra.txt"
 touch "$G/phxboot-m2"
 touch "$G/phxvsync-on"
+rm -rf "$G/pending-PhxGPU"
 rm -f "$G/phxboot-off" "$G/phxzc-off" "$G/phxzcasync-off" "$G/phxedp120-off" "$G/phxdrr-off" "$G/m2-boot-fail" /var/db/phxboot.pending
 chown -R root:wheel "$G"
 

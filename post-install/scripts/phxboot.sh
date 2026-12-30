@@ -49,6 +49,7 @@ PY
         rm -rf "$PG/NVMTLDriver.bundle.old" "$PG/nvmtl.old" "$G/pending-PhxGPU"
         echo "applied staged pending-PhxGPU update before WindowServer"
     fi
+    [ -f "$PG/nvmtl/app-profiles.conf" ] && cp -f "$PG/nvmtl/app-profiles.conf" "$G/app-profiles.conf" && chown root:wheel "$G/app-profiles.conf" && chmod 644 "$G/app-profiles.conf" 2>/dev/null || true
     rm -rf "$PG/.NVMTLDriver.bundle.pend" "$PG/.nvmtl.pend" 2>/dev/null || true
 fi
 release() { sysctl -w debug.phxfb_hold=0 >/dev/null 2>&1; }
